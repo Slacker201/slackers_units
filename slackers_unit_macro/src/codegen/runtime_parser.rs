@@ -1,7 +1,7 @@
 use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 
-use crate::data::validated_sys::ValidatedSystem;
+use crate::{compile_parser_impl::parsed_unit::DecimalWrapper, data::validated_sys::ValidatedSystem};
 
 impl ValidatedSystem {
     pub(crate) fn generate_unit_enum(&self) -> TokenStream {
@@ -19,6 +19,13 @@ impl ValidatedSystem {
             .runtime_unit_data
             .iter()
             .map(|runtime| &runtime.grouping_bitmap);
+        let multipliers = self
+            .runtime_unit_data
+            .iter()
+            .map(|runtime| {
+                DecimalWrapper(runtime.multiplier)
+            });
+        let integer_repr = DecimalWrapper::get_integer();
 
         quote! {
             pub(crate) enum UnitType {
@@ -38,6 +45,13 @@ impl ValidatedSystem {
                     match self {
                         #(
                             Self::#names => &#maps,
+                        )*
+                    }
+                }
+                pub fn get_multiplier(&self) -> ::slackers_units::Ratio<#integer_repr> {
+                    match self {
+                        #(
+                            Self::#names => #multipliers
                         )*
                     }
                 }
