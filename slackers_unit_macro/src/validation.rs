@@ -23,6 +23,8 @@ impl System {
         let unit_generic_names = self.get_unit_generic_names();
         let unit_phantom_data_names = self.get_unit_phantom_data_names();
         let unit_arith_generic_names = self.get_unit_arith_generic_names();
+        let (prefix_class_count, bitmaps) = self.get_bitmaps();
+        let runtime_unit_data = self.get_runtime_unit_data(&unit_id_to_vector, &bitmaps);
 
         let mut unit_context = self.unit_context;
 
@@ -35,6 +37,8 @@ impl System {
             unit_phantom_data_names,
             unit_arith_generic_names,
             unit_context,
+            prefix_class_count,
+            runtime_unit_data,
         })
     }
 }

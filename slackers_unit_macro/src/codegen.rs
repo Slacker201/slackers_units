@@ -2,6 +2,7 @@ use quote::ToTokens;
 
 use crate::data::validated_sys::ValidatedSystem;
 
+mod runtime_parser;
 mod unit_definition;
 mod unit_macro;
 mod ut_macro;
@@ -14,5 +15,6 @@ impl ToTokens for ValidatedSystem {
         tokens.extend(self.generate_unit_debug());
         tokens.extend(self.generate_unit_macro_impl());
         tokens.extend(self.generate_ut_macro_impl());
+        tokens.extend(self.generate_unit_enum());
     }
 }
