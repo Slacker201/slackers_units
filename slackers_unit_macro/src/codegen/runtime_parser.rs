@@ -41,7 +41,7 @@ impl ValidatedSystem {
                     }
                 }
 
-                pub fn get_bitmap(&self) -> &'static ::slackers_units::slk_bitmap::Bitmap<#len> {
+                pub fn get_map(&self) -> &'static ::slackers_units::slk_bitmap::Bitmap<#len> {
                     match self {
                         #(
                             Self::#names => &#maps,
