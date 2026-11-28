@@ -1,7 +1,9 @@
 use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 
-use crate::{compile_parser_impl::parsed_unit::DecimalWrapper, data::validated_sys::ValidatedSystem};
+use crate::{
+    compile_parser_impl::parsed_unit::DecimalWrapper, data::validated_sys::ValidatedSystem,
+};
 
 impl ValidatedSystem {
     pub(crate) fn generate_unit_enum(&self) -> TokenStream {
@@ -22,13 +24,11 @@ impl ValidatedSystem {
         let multipliers = self
             .runtime_unit_data
             .iter()
-            .map(|runtime| {
-                DecimalWrapper(runtime.multiplier)
-            });
+            .map(|runtime| DecimalWrapper(runtime.multiplier));
         let integer_repr = DecimalWrapper::get_integer();
 
         quote! {
-            pub(crate) enum UnitType {
+            pub enum UnitType {
                 #(#names,)*
             }
 
@@ -52,6 +52,48 @@ impl ValidatedSystem {
                     match self {
                         #(
                             Self::#names => #multipliers
+                        )*
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn generate_prefix_enum(&self) -> TokenStream {
+        let names: Box<[_]> = self
+            .runtime_prefix_data
+            .iter()
+            .map(|runtime| format_ident!("{}", runtime.name))
+            .collect();
+        let len = self.prefix_class_count.div_ceil(8);
+        let maps = self
+            .runtime_prefix_data
+            .iter()
+            .map(|runtime| &runtime.grouping_bitmap);
+        let multiplier = self
+            .runtime_prefix_data
+            .iter()
+            .map(|runtime| DecimalWrapper(runtime.multiplier));
+        let integer_repr = DecimalWrapper::get_integer();
+        quote! {
+            pub enum Prefix {
+                #(
+                    #names,
+                )*
+            }
+
+            impl Prefix {
+                pub fn get_map(&self) -> &'static ::slackers_units::slk_bitmap::Bitmap<#len> {
+                    match self {
+                        #(
+                            Self::#names => &#maps,
+                        )*
+                    }
+                }
+                pub fn get_multiplier(&self) -> ::slackers_units::Ratio<#integer_repr> {
+                    match self {
+                        #(
+                            Self::#names => #multiplier,
                         )*
                     }
                 }

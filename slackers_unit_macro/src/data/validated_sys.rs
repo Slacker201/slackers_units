@@ -19,6 +19,7 @@ pub struct ValidatedSystem {
 
     // Runtime parser
     pub runtime_unit_data: Box<[RuntimeUnitData]>,
+    pub runtime_prefix_data: Box<[RuntimePrefixData]>,
     pub prefix_class_count: usize,
     // Unit definition
     pub unit_generic_names: Box<[Ident]>,
@@ -37,6 +38,13 @@ pub struct RuntimeUnitData {
     pub name: String,
     pub vector: Box<[i32]>,
     #[allow(unused)]
+    pub multiplier: RatioRepr,
+    pub grouping_bitmap: VariableSizeBitmap,
+}
+
+#[derive(Debug)]
+pub struct RuntimePrefixData {
+    pub name: String,
     pub multiplier: RatioRepr,
     pub grouping_bitmap: VariableSizeBitmap,
 }

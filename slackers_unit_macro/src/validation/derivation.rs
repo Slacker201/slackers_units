@@ -15,7 +15,7 @@ use crate::data::{
     },
     registries::NameRegistry,
     unit_context::UnitContext,
-    validated_sys::RuntimeUnitData,
+    validated_sys::{RuntimePrefixData, RuntimeUnitData},
 };
 type Operand1 = Box<[Ident]>;
 type Operand2 = Box<[Ident]>;
@@ -48,7 +48,7 @@ impl System {
                 .collect(),
         )
     }
-    pub fn get_bitmaps(&self) -> (usize, Box<[VariableSizeBitmap]>) {
+    pub fn get_bitmaps(&self) -> (usize, Box<[VariableSizeBitmap]>, Box<[VariableSizeBitmap]>) {
         let mut prefix_classes = HashMap::new();
         let mut idx = 0usize;
         for item in self
@@ -80,6 +80,17 @@ impl System {
                     map
                 })
                 .collect(),
+            self.prefixes
+                .iter()
+                .map(|prefix_def| {
+                    let mut map = VariableSizeBitmap::new(quote! {::slackers_units::slk_bitmap});
+                    map.set_size(len);
+                    for prefix in &prefix_def.groups.allowed_groups {
+                        map.set(*prefix_classes.get(prefix).unwrap());
+                    }
+                    map
+                })
+                .collect(),
         )
     }
     pub fn get_runtime_unit_data(
@@ -98,6 +109,20 @@ impl System {
                     multiplier: *multiplier,
                     grouping_bitmap: bitmap.clone(),
                 }
+            })
+            .collect()
+    }
+    pub fn get_runtime_prefix_data(
+        &self,
+        prefix_bitmaps: &[VariableSizeBitmap],
+    ) -> Box<[RuntimePrefixData]> {
+        self.prefixes
+            .iter()
+            .zip(prefix_bitmaps)
+            .map(|(prefix_def, group_bitmap)| RuntimePrefixData {
+                name: prefix_def.name.to_string(),
+                multiplier: prefix_def.multiplier,
+                grouping_bitmap: group_bitmap.clone(),
             })
             .collect()
     }

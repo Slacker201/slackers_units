@@ -16,5 +16,6 @@ impl ToTokens for ValidatedSystem {
         tokens.extend(self.generate_unit_macro_impl());
         tokens.extend(self.generate_ut_macro_impl());
         tokens.extend(self.generate_unit_enum());
+        tokens.extend(self.generate_prefix_enum());
     }
 }

@@ -23,8 +23,9 @@ impl System {
         let unit_generic_names = self.get_unit_generic_names();
         let unit_phantom_data_names = self.get_unit_phantom_data_names();
         let unit_arith_generic_names = self.get_unit_arith_generic_names();
-        let (prefix_class_count, bitmaps) = self.get_bitmaps();
-        let runtime_unit_data = self.get_runtime_unit_data(&unit_id_to_vector, &bitmaps);
+        let (prefix_class_count, unit_bitmaps, prefix_bitmaps) = self.get_bitmaps();
+        let runtime_unit_data = self.get_runtime_unit_data(&unit_id_to_vector, &unit_bitmaps);
+        let runtime_prefix_data = self.get_runtime_prefix_data(&prefix_bitmaps);
 
         let mut unit_context = self.unit_context;
 
@@ -39,6 +40,7 @@ impl System {
             unit_context,
             prefix_class_count,
             runtime_unit_data,
+            runtime_prefix_data,
         })
     }
 }
