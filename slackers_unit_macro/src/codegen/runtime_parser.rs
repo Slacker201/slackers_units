@@ -75,6 +75,38 @@ impl ValidatedSystem {
             .iter()
             .map(|runtime| DecimalWrapper(runtime.multiplier));
         let integer_repr = DecimalWrapper::get_integer();
+        let prefix_impls = if names.is_empty() {
+            quote! {
+                impl Prefix {
+                    pub fn get_map(&self) -> &'static ::slackers_units::slk_bitmap::Bitmap<#len> {
+                        const FULL_MAP: ::slackers_units::slk_bitmap::Bitmap<#len> = ::slackers_units::slk_bitmap::Bitmap::new([255; #len]);
+                        &FULL_MAP
+                    }
+                    pub fn get_multiplier(&self) -> ::slackers_units::Ratio<#integer_repr> {
+                        ::slackers_units::Ratio::ONE
+                    }
+                }
+            }
+        } else {
+            quote! {
+                impl Prefix {
+                    pub fn get_map(&self) -> &'static ::slackers_units::slk_bitmap::Bitmap<#len> {
+                        match self {
+                            #(
+                                Self::#names => &#maps,
+                            )*
+                        }
+                    }
+                    pub fn get_multiplier(&self) -> ::slackers_units::Ratio<#integer_repr> {
+                        match self {
+                            #(
+                                Self::#names => #multiplier,
+                            )*
+                        }
+                    }
+                }
+            }
+        };
         quote! {
             pub enum Prefix {
                 #(
@@ -82,22 +114,7 @@ impl ValidatedSystem {
                 )*
             }
 
-            impl Prefix {
-                pub fn get_map(&self) -> &'static ::slackers_units::slk_bitmap::Bitmap<#len> {
-                    match self {
-                        #(
-                            Self::#names => &#maps,
-                        )*
-                    }
-                }
-                pub fn get_multiplier(&self) -> ::slackers_units::Ratio<#integer_repr> {
-                    match self {
-                        #(
-                            Self::#names => #multiplier,
-                        )*
-                    }
-                }
-            }
+            #prefix_impls
         }
     }
 }
