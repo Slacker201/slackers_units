@@ -7,3 +7,4 @@ pub use slk_tokenstream;
 pub use typenum;
 pub use typenum::Integer;
 pub mod conversion;
+pub mod parser;
