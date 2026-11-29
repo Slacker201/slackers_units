@@ -135,7 +135,7 @@ impl<const ALLOW_NUMBER: bool> ToTokens for ParsedUnit<ALLOW_NUMBER> {
     }
 }
 
-struct DecimalWrapper(RatioRepr);
+pub struct DecimalWrapper(pub RatioRepr);
 pub struct UnitVectorWrapper<'a>(pub &'a [i32]);
 
 impl ToTokens for DecimalWrapper {
@@ -197,7 +197,7 @@ impl<const V: bool> ParsedUnit<V> {
 }
 
 impl DecimalWrapper {
-    fn get_integer() -> TokenStream {
+    pub fn get_integer() -> TokenStream {
         cfg_select! {
             feature = "converter_256" => {
                 quote! { ::slackers_units::Bint::<true, 256, 0, 0> }

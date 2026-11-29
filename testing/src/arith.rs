@@ -15,7 +15,7 @@ fn correct_multiplication() {
     let four = unit!(4m);
     let two = unit!(2m);
 
-    assert_eq!(four * two, unit!(8m^2));
+    assert_eq!(four * two, unit!(8m ^ 2));
 }
 #[test]
 fn correct_division() {

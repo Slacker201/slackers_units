@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
+use slk_bitmap::VariableSizeBitmap;
 use syn::Ident;
 
-use crate::data::{Id, registries::NameRegistry, unit_context::UnitContext};
+use crate::data::{Id, RatioRepr, registries::NameRegistry, unit_context::UnitContext};
 
 type Operand1 = Box<[Ident]>;
 type Operand2 = Box<[Ident]>;
@@ -16,6 +17,10 @@ pub struct ValidatedSystem {
     // System metadata
     pub sys_hash: Box<[u8]>,
 
+    // Runtime parser
+    pub runtime_unit_data: Box<[RuntimeUnitData]>,
+    pub runtime_prefix_data: Box<[RuntimePrefixData]>,
+    pub prefix_class_count: usize,
     // Unit definition
     pub unit_generic_names: Box<[Ident]>,
     pub unit_phantom_data_names: Box<[Ident]>,
@@ -26,4 +31,20 @@ pub struct ValidatedSystem {
 #[derive(Default)]
 pub struct ValidationContext<'a> {
     pub unit_to_id: Option<&'a NameRegistry>,
+}
+
+#[derive(Debug)]
+pub struct RuntimeUnitData {
+    pub name: String,
+    pub vector: Box<[i32]>,
+    #[allow(unused)]
+    pub multiplier: RatioRepr,
+    pub grouping_bitmap: VariableSizeBitmap,
+}
+
+#[derive(Debug)]
+pub struct RuntimePrefixData {
+    pub name: String,
+    pub multiplier: RatioRepr,
+    pub grouping_bitmap: VariableSizeBitmap,
 }
