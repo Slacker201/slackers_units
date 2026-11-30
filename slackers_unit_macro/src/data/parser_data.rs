@@ -60,6 +60,7 @@ pub enum EqOpt<T> {
         span: Span,
     },
     Atom {
+        number_mult: RatioRepr,
         multiplier: RatioRepr,
         unit: T,
         span: Span,
