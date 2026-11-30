@@ -155,7 +155,7 @@ impl ValidatedSystem {
         quote! {
             impl<
                 #constrained
-                B: ::slackers_units::conversion::Conversion + core::fmt::Debug
+                B: ::slackers_units::conversion::Conversion + core::fmt::Debug + Clone + core::ops::MulAssign
             > core::fmt::Debug for Unit<
                 #ud_names
                 B
@@ -182,6 +182,7 @@ impl ValidatedSystem {
                             new_units.push((op, 1, unit));
                         }
                     }
+                    let mut multiplier = ::slackers_units::data::RATIO_REPR_ONE;
                     let mut mul = String::new();
                     let mut div = String::new();
                     let mut div_count = 0;
@@ -194,6 +195,7 @@ impl ValidatedSystem {
                                     mul.push('*');
                                 }
                                 mul.push_str(unit.get_shortest_alias());
+                                multiplier *= unit.get_multiplier();
                                 if pow != 1 {
                                     mul.push_str(&format!("^{pow}"));
                                 }
@@ -204,6 +206,7 @@ impl ValidatedSystem {
                                     div.push('*');
                                 }
                                 div.push_str(unit.get_shortest_alias());
+                                multiplier /= unit.get_multiplier();
                                 if pow != 1 {
                                     div.push_str(&format!("^{pow}"));
                                 }
@@ -228,7 +231,9 @@ impl ValidatedSystem {
                             format!("{mul}/{div}")
                         }
                     };
-                    write!(f, "{:?}{true_str}", self.value)
+                    let mut value = self.value.clone();
+                    value *= <B as ::slackers_units::conversion::Conversion>::convert(multiplier);
+                    write!(f, "{:?}{true_str}", value)
                 }
             }
         }
@@ -391,7 +396,7 @@ impl ValidatedSystem {
         quote! {
             impl<
                 #constrained
-                B: ::core::fmt::Debug + ::slackers_units::conversion::Conversion,
+                B: ::core::fmt::Debug + ::slackers_units::conversion::Conversion + Clone + ::core::ops::MulAssign,
             > ::slackers_units::serde::Serialize for Unit<
                 #ud_names
                 B,
