@@ -104,7 +104,7 @@ impl System {
             .map(|(unit_def, bitmap)| {
                 let (multiplier, vector) = id_to_metadata.get(&unit_def.id).unwrap();
                 RuntimeUnitData {
-                    name: unit_def.name.to_string(),
+                    name: unit_def.name.clone(),
                     vector: vector.clone(),
                     multiplier: *multiplier,
                     grouping_bitmap: bitmap.clone(),
@@ -125,6 +125,18 @@ impl System {
                 grouping_bitmap: group_bitmap.clone(),
             })
             .collect()
+    }
+    pub fn get_id_to_name(&self) -> (HashMap<Id, Ident>, HashMap<Id, Ident>) {
+        (
+            self.prefixes
+                .iter()
+                .map(|prefix_def| (prefix_def.id, prefix_def.name.clone()))
+                .collect(),
+            self.units
+                .iter()
+                .map(|unit_def| (unit_def.id, unit_def.name.clone()))
+                .collect(),
+        )
     }
     pub fn get_hash(&self) -> u64 {
         let mut hasher = DefaultHasher::new();

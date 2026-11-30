@@ -135,7 +135,7 @@ impl ValidatedSystem {
             impl<
             #constrained
             B> Unit<#ud_names B> {
-                pub(crate) fn new(value: B) -> Self {
+                pub fn new(value: B) -> Self {
                     Self {
                         #(
                             #pd_names: core::marker::PhantomData,
@@ -148,7 +148,6 @@ impl ValidatedSystem {
     }
 
     pub fn generate_unit_debug(&self) -> TokenStream {
-        // TODO incorporate unit vector
         let constrained = UnitVector::<true>(&self.unit_generic_names);
         let ud_names = UnitVector::<false>(&self.unit_generic_names);
         let ud_names_iter = &self.unit_generic_names;
@@ -164,6 +163,56 @@ impl ValidatedSystem {
                         )*
                     ];
                     write!(f, "{:?} {vector:?}", self.value)
+                }
+            }
+        }
+    }
+
+    pub fn generate_unit_trait(&self) -> TokenStream {
+        let constrained = UnitVector::<true>(&self.unit_generic_names);
+        let ud_names = UnitVector::<false>(&self.unit_generic_names);
+        let individual_names = &self.unit_generic_names;
+        let len = self
+            .unit_context
+            .unit_id_to_vector
+            .values()
+            .next()
+            .unwrap()
+            .1
+            .len();
+        quote! {
+            pub trait __inner_unit_trait__ {
+                type __Inner_Input__: ::slackers_units::conversion::Conversion;
+                fn __inner_get_vector__() -> [i32; #len];
+                fn __inner_new__(value: Self::__Inner_Input__) -> Self;
+            }
+
+            pub trait UnitTrait: __inner_unit_trait__ {
+                type Input: ::slackers_units::conversion::Conversion;
+                fn get_vector() -> [i32; #len];
+                fn trait_new(value: Self::Input) -> Self;
+            }
+
+            impl<#constrained B: ::slackers_units::conversion::Conversion> __inner_unit_trait__ for Unit<#ud_names B> {
+                type __Inner_Input__ = B;
+                fn __inner_get_vector__() -> [i32; #len] {
+                    [
+                        #(
+                            #individual_names::to_i32(),
+                        )*
+                    ]
+                }
+                fn __inner_new__(value: Self::__Inner_Input__) -> Self {
+                    Self::new(value)
+                }
+            }
+            impl<T: __inner_unit_trait__> UnitTrait for T {
+                type Input = T::__Inner_Input__;
+                fn get_vector() -> [i32; #len] {
+                    T::__inner_get_vector__()
+                }
+                fn trait_new(value: Self::Input) -> Self {
+                    T::__inner_new__(value)
                 }
             }
         }

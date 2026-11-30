@@ -14,11 +14,11 @@ use crate::{
 
 impl PrefixDefinition {
     pub fn parse(input: syn::parse::ParseStream, registry: &mut NameRegistry) -> syn::Result<Self> {
-        let start_span = input.parse::<prefix>()?.span;
+        let _ = input.parse::<prefix>()?;
         let name = input.parse::<Ident>()?;
 
         let body;
-        let end_span = braced!(body in input).span.close();
+        let _ = braced!(body in input);
 
         let mut sm = None;
         let mut p_classes = None;
@@ -76,7 +76,6 @@ impl PrefixDefinition {
             multiplier,
             aliases: alia,
             groups: p_classes.unwrap_or_default(),
-            span: start_span.join(end_span).unwrap_or(start_span),
         })
     }
 }

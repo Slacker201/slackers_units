@@ -6,7 +6,6 @@ use crate::data::{Id, RatioRepr, registries::NameRegistry, unit_context::UnitCon
 #[derive(Clone, Debug)]
 pub(crate) struct System {
     pub units: Box<[UnitDefinition<Id>]>,
-    #[allow(unused)]
     pub prefixes: Box<[PrefixDefinition]>,
     pub bases: Box<[BaseDefinition]>,
     pub unit_registry: NameRegistry,
@@ -24,15 +23,11 @@ pub(crate) struct UnitDefinition<T> {
 
 #[derive(Clone, Debug)]
 pub(crate) struct PrefixDefinition {
-    #[allow(unused)]
     pub name: Ident,
     pub id: Id,
     pub multiplier: RatioRepr,
     pub aliases: Aliases,
-    #[allow(unused)]
     pub groups: PrefixClasses,
-    #[allow(unused)]
-    pub span: Span,
 }
 
 syn::custom_keyword!(prefix);
@@ -59,7 +54,6 @@ pub enum EqOpt<T> {
         next: Box<[(Op, Self)]>,
         span: Span,
     },
-    #[allow(unused)]
     Pow {
         lhs: Box<Self>,
         pow: i32,

@@ -361,9 +361,9 @@ dependencies = [
 
 [[package]]
 name = "slk-tokenstream"
-version = "0.6.0"
+version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cd8825817434815b9a1746dc5d5eb51d49594de8f06e136305fd59cef1149fa8"
+checksum = "b41dea99920d7ae31fbb1b170f5c11be75eb23aac976f71e079eda3aca017c27"
 
 [[package]]
 name = "slk_bitmap"
