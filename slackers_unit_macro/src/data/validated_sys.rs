@@ -11,9 +11,6 @@ type Result = Box<[Ident]>;
 
 #[derive(Debug)]
 pub struct ValidatedSystem {
-    #[allow(unused)]
-    pub alias_to_id: HashMap<String, Id>,
-
     // System metadata
     pub sys_hash: Box<[u8]>,
 
@@ -21,6 +18,8 @@ pub struct ValidatedSystem {
     pub runtime_unit_data: Box<[RuntimeUnitData]>,
     pub runtime_prefix_data: Box<[RuntimePrefixData]>,
     pub prefix_class_count: usize,
+    pub unit_id_to_name: HashMap<Id, Ident>,
+    pub prefix_id_to_name: HashMap<Id, Ident>,
     // Unit definition
     pub unit_generic_names: Box<[Ident]>,
     pub unit_phantom_data_names: Box<[Ident]>,
@@ -35,9 +34,8 @@ pub struct ValidationContext<'a> {
 
 #[derive(Debug)]
 pub struct RuntimeUnitData {
-    pub name: String,
+    pub name: Ident,
     pub vector: Box<[i32]>,
-    #[allow(unused)]
     pub multiplier: RatioRepr,
     pub grouping_bitmap: VariableSizeBitmap,
 }

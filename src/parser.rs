@@ -27,3 +27,4 @@ impl<T: 'static + core::fmt::Debug> TrieNode<T> {
         }
     }
 }
+pub struct Parser;

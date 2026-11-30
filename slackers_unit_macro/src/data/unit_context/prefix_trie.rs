@@ -1,5 +1,11 @@
 use std::{collections::HashMap, fmt::Debug, hash::Hash};
 
+use proc_macro2::TokenStream;
+use quote::quote;
+use syn::Ident;
+
+use crate::data::Id;
+
 #[derive(Debug, PartialEq, Clone, Hash)]
 pub struct PrefixTrie<T> {
     root: TrieNode<T>,
@@ -17,6 +23,12 @@ impl<T> PrefixTrie<T> {
     }
     pub fn find_longest<'a, 'b>(&'a self, key: &'b [u8]) -> Option<(&'a T, &'b [u8])> {
         self.root.find_longest(key)
+    }
+}
+
+impl PrefixTrie<Id> {
+    pub fn to_tokens(&self, id_to_name: &HashMap<Id, Ident>, type_name: &Ident) -> TokenStream {
+        self.root.to_tokens(id_to_name, type_name)
     }
 }
 
@@ -95,5 +107,48 @@ impl<T: Hash> Hash for TrieNode<T> {
             None => None::<()>.hash(state),
         }
         self.value.hash(state);
+    }
+}
+
+impl TrieNode<Id> {
+    pub fn to_tokens(&self, id_to_name: &HashMap<Id, Ident>, type_name: &Ident) -> TokenStream {
+        let mut phf_maker = phf_codegen::Map::new();
+        phf_maker.phf_path("::slackers_units::phf");
+
+        let next = if let Some(next) = &self.next {
+            for (key, value) in next {
+                phf_maker.entry(*key, value.to_tokens(id_to_name, type_name).to_string());
+            }
+
+            let built = phf_maker.build();
+
+            quote! {
+                Some(#built)
+            }
+        } else {
+            quote! {
+                None
+            }
+        };
+
+        let value = if let Some(id) = self.value {
+            let ident = id_to_name.get(&id).unwrap();
+            quote! {
+                Some(
+                    #type_name::#ident,
+                )
+            }
+        } else {
+            quote! {
+                None
+            }
+        };
+
+        quote! {
+            ::slackers_units::parser::TrieNode {
+                next: #next,
+                value: #value,
+            }
+        }
     }
 }

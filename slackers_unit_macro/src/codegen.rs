@@ -13,9 +13,13 @@ impl ToTokens for ValidatedSystem {
         tokens.extend(self.generate_unit_arithmatic_impl());
         tokens.extend(self.generate_new());
         tokens.extend(self.generate_unit_debug());
+        tokens.extend(self.generate_unit_trait());
         tokens.extend(self.generate_unit_macro_impl());
         tokens.extend(self.generate_ut_macro_impl());
         tokens.extend(self.generate_unit_enum());
         tokens.extend(self.generate_prefix_enum());
+        tokens.extend(self.generate_unit_parse_trie());
+        tokens.extend(self.generate_prefix_parse_trie());
+        tokens.extend(self.generate_parser());
     }
 }

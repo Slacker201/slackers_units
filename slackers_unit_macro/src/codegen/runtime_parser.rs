@@ -7,7 +7,8 @@ use crate::{
 
 impl ValidatedSystem {
     pub(crate) fn generate_unit_enum(&self) -> TokenStream {
-        let len = self.prefix_class_count.div_ceil(8);
+        let prefix_class_count = self.prefix_class_count.div_ceil(8);
+        let dim_count = self.runtime_unit_data[0].vector.len();
         let names: Box<[_]> = self
             .runtime_unit_data
             .iter()
@@ -28,20 +29,21 @@ impl ValidatedSystem {
         let integer_repr = DecimalWrapper::get_integer();
 
         quote! {
+            #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy, Hash)]
             pub enum UnitType {
                 #(#names,)*
             }
 
             impl UnitType {
-                pub fn to_vector(&self) -> &[i32] {
+                pub fn get_vector(&self) -> [i32; #dim_count] {
                     match self {
                         #(
-                            Self::#names => &#vectors,
+                            Self::#names => #vectors,
                         )*
                     }
                 }
 
-                pub fn get_map(&self) -> &'static ::slackers_units::slk_bitmap::Bitmap<#len> {
+                pub fn get_map(&self) -> &'static ::slackers_units::slk_bitmap::Bitmap<#prefix_class_count> {
                     match self {
                         #(
                             Self::#names => &#maps,
@@ -108,13 +110,401 @@ impl ValidatedSystem {
             }
         };
         quote! {
+            #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy, Hash)]
             pub enum Prefix {
                 #(
                     #names,
                 )*
             }
-
             #prefix_impls
+        }
+    }
+
+    pub fn generate_unit_parse_trie(&self) -> TokenStream {
+        let unit_trie = &self.unit_context.unit_trie;
+        let trie_tokens = unit_trie.to_tokens(&self.unit_id_to_name, &format_ident!("UnitType"));
+        quote! {
+            pub(crate)const __UNIT_TRIE__: ::slackers_units::parser::TrieNode<UnitType> = #trie_tokens;
+        }
+    }
+    pub fn generate_prefix_parse_trie(&self) -> TokenStream {
+        let unit_trie = &self.unit_context.prefix_trie;
+        let trie_tokens = unit_trie.to_tokens(&self.prefix_id_to_name, &format_ident!("Prefix"));
+        quote! {
+            pub(crate)const __PREFIX_TRIE__: ::slackers_units::parser::TrieNode<Prefix> = #trie_tokens;
+        }
+    }
+    #[allow(clippy::too_many_lines)]
+    pub fn generate_parser(&self) -> TokenStream {
+        let len = self.runtime_unit_data[0].vector.len();
+        quote! {
+            pub struct RuntimeParser;
+            #[derive(Debug)]
+            pub enum ParseError<'a> {
+                ParseIntFailure(::slackers_units::ParseIntError),
+                I32ParseIntError(core::num::ParseIntError),
+                TrailingBytes(&'a [u8]),
+                UnknownUnit(&'a [u8]),
+                UnsupportedPrefix(Prefix, UnitType),
+                MismatchedUnitVector { expected: [i32; #len], got: [i32; #len] },
+                ExpectedValue,
+                ExpectedClosingParen,
+            }
+            #[derive(Clone, Copy, PartialEq, Eq)]
+            enum Op {
+                Mul,
+                Div,
+            }
+
+            impl RuntimeParser {
+                pub fn parse<'a, U: UnitTrait>(data: &'a str) -> Result<U, ParseError<'a>> {
+                    let expected = U::get_vector();
+                    let (multiplier, found_uv) = Self::parse_full_expression(data)?;
+
+                    if expected != found_uv {
+                        return Err(ParseError::MismatchedUnitVector {
+                            expected,
+                            got: found_uv,
+                        });
+                    }
+
+                    Ok(U::trait_new(::slackers_units::conversion::Conversion::convert(
+                        multiplier,
+                    )))
+                }
+
+                fn parse_full_expression<'a>(
+                    expr: &'a str,
+                ) -> Result<(::slackers_units::data::RatioRepr, [i32; #len]), ParseError<'a>> {
+                    let mut token_stream = ::slackers_units::slk_tokenstream::TokenStream::new(expr.as_bytes());
+                    let r = Self::parse_mul(&mut token_stream)?;
+
+                    token_stream.consume_while(|c| c.is_ascii_whitespace());
+
+                    if !token_stream.is_empty() {
+                        return Err(ParseError::TrailingBytes(token_stream.remainder()));
+                    }
+
+                    Ok(r)
+                }
+
+                fn parse_mul<'a>(
+                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
+                ) -> Result<
+                    (
+                        slackers_units::Ratio<slackers_units::Bint<true, 8, 0, 0>>,
+                        [i32; #len],
+                    ),
+                    ParseError<'a>,
+                > {
+                    ts.skip_while(|c| c.is_ascii_whitespace());
+                    let (mut fm, mut fv) = Self::parse_pow(ts).unwrap();
+
+
+
+                    ts.skip_while(|c| c.is_ascii_whitespace());
+                    while let Some(op) = ts.consume_if_some(|c| match c {
+                        b'*' => Some(Op::Mul),
+                        b'/' => Some(Op::Div),
+                        _ => None,
+                    }) {
+                        let (multiplier, unit_vector) = Self::parse_pow(ts)?;
+
+                        match op {
+                            Op::Mul => {
+                                fm *= multiplier;
+                                fv.iter_mut().zip(unit_vector).for_each(|(fd, n)| *fd += n);
+                            }
+                            Op::Div => {
+                                fm /= multiplier;
+                                fv.iter_mut().zip(unit_vector).for_each(|(fd, n)| *fd -= n);
+                            }
+                        }
+                        ts.skip_while(|c| c.is_ascii_whitespace());
+                    }
+
+                    Ok((fm, fv))
+                }
+
+                fn parse_pow<'a>(
+                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
+                ) -> Result<(::slackers_units::data::RatioRepr, [i32; #len]), ParseError<'a>> {
+                    ::slackers_units::slk_tokenstream::skip_while!(ts, token, token.is_ascii_whitespace());
+                    let (multiplier, mut unit_vector) = Self::parse_atom(ts)?;
+                    let power = if ts.consume_if(|token| *token == b'^').is_some() {
+                        let integer = Self::parse_integer(ts)?;
+                        integer
+                    } else {
+                        1
+                    };
+
+                    unit_vector.iter_mut().for_each(|dim| *dim *= power);
+                    let original_multiplier = if power.is_negative() {
+                        multiplier.recip()
+                    } else {
+                        multiplier
+                    };
+
+                    let mut start = ::slackers_units::data::RATIO_REPR_ONE;
+
+                    for _ in 0..power.abs() {
+                        start *= original_multiplier;
+                    }
+                    Ok((start, unit_vector))
+                }
+
+                fn parse_atom<'a>(
+                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
+                ) -> Result<(::slackers_units::data::RatioRepr, [i32; #len]), ParseError<'a>> {
+                    let start = ts.mark();
+                    if let Ok(atom) = Self::parse_stand_alone_atom(ts) {
+                        Ok(atom)
+                    } else {
+                        ts.reset(start);
+                        ts.skip_while(|c| c.is_ascii_whitespace());
+                        if ts.consume_if(|c| *c == b'(').is_none() {
+                            return Err(ParseError::ExpectedValue);
+                        }
+                        ts.skip_while(|c| c.is_ascii_whitespace());
+                        let atom = Self::parse_stand_alone_atom(ts)?;
+                        ts.skip_while(|c| c.is_ascii_whitespace());
+                        if ts.consume_if(|c| *c == b')').is_none() {
+                            return Err(ParseError::ExpectedClosingParen);
+                        }
+
+                        Ok(atom)
+                    }
+                }
+
+                fn parse_stand_alone_atom<'a>(
+                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
+                ) -> Result<(::slackers_units::data::RatioRepr, [i32; #len]), ParseError<'a>> {
+                    ::slackers_units::slk_tokenstream::skip_while!(ts, token, token.is_ascii_whitespace());
+                    let mut found_number = false;
+                    let multiplier = match Self::parse_number(ts) {
+                        Ok(Some(number)) => {
+                            found_number = true;
+                            number
+                        }
+                        Ok(None) => ::slackers_units::data::RATIO_REPR_ONE,
+                        Err(e) => return Err(e),
+                    };
+                    let start = ts.mark();
+                    let (mult, vect) = match Self::parse_ident(ts) {
+                        Ok((prefix, unit)) => {
+                            let prefix_multiplier = prefix
+                                .map(|prefix| prefix.get_multiplier())
+                                .unwrap_or(::slackers_units::Ratio::ONE);
+                            let (unit_multiplier, unit_vector) = unit
+                                .map(|unit| (unit.get_multiplier(), unit.get_vector()))
+                                .unwrap_or((::slackers_units::data::RATIO_REPR_ONE, [0; #len]));
+                            (prefix_multiplier * unit_multiplier, unit_vector)
+                        }
+                        Err(e) if !found_number => {
+                            return Err(e);
+                        }
+                        Err(_) => {
+                            ts.reset(start);
+                            (::slackers_units::data::RatioRepr::ONE, [0; #len])
+                        }
+                    };
+
+                    Ok((mult * multiplier, vect))
+                }
+
+                const fn parse_number<'a>(
+                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
+                ) -> Result<Option<::slackers_units::data::RatioRepr>, ParseError<'a>> {
+                    const TEN: ::slackers_units::data::NumberRepr = const {
+                        let mut first = [0u8; size_of::<::slackers_units::data::NumberRepr>()];
+                        first[size_of::<::slackers_units::data::NumberRepr>() - 1] = 10;
+                        ::slackers_units::data::NumberRepr::from_be_bytes(first)
+                    };
+
+                    let start = ts.mark();
+                    ::slackers_units::slk_tokenstream::skip_while!(ts, token, token.is_ascii_whitespace());
+                    let mut integer =
+                        ::slackers_units::slk_tokenstream::consume_while!(ts, token, token.is_ascii_digit());
+                    if ::slackers_units::slk_tokenstream::consume_if!(ts, token, *token == b'.').is_some() {
+                        let decimal = ::slackers_units::slk_tokenstream::consume_while!(
+                            ts,
+                            token,
+                            token.is_ascii_digit()
+                        );
+                        let mut decimal_str =
+                            Self::trim_end_matches(unsafe { str::from_utf8_unchecked(decimal) }, "0");
+                        let decimal_length = decimal_str.len();
+
+                        match (integer.is_empty(), decimal_str.is_empty()) {
+                            (true, false) => integer = b"0",
+                            (false, true) => decimal_str = "0",
+                            (false, false) => {}
+                            (true, true) => {
+                                ts.reset(start);
+                                return Ok(None);
+                            }
+                        }
+
+                        let integer_str = unsafe { str::from_utf8_unchecked(integer) };
+
+                        let parsed_integer =
+                            match ::slackers_units::data::NumberRepr::from_str_radix(integer_str, 10) {
+                                Ok(value) => value,
+                                Err(e) => {
+                                    return Err(ParseError::ParseIntFailure(e));
+                                }
+                            };
+                        let parsed_decimal =
+                            match ::slackers_units::data::NumberRepr::from_str_radix(decimal_str, 10) {
+                                Ok(value) => value,
+                                Err(e) => {
+                                    return Err(ParseError::ParseIntFailure(e));
+                                }
+                            };
+
+                        let denominator = TEN.pow(decimal_length as u32);
+
+                        let true_numerator = parsed_integer.mul(denominator).add(parsed_decimal);
+
+                        return Ok(Some(::slackers_units::data::RatioRepr::new_raw(
+                            true_numerator,
+                            denominator,
+                        )));
+                    }
+                    if integer.is_empty() {
+                        return Ok(None);
+                    }
+                    let parsed_integer = match ::slackers_units::data::NumberRepr::from_str_radix(
+                        unsafe { str::from_utf8_unchecked(integer) },
+                        10,
+                    ) {
+                        Ok(value) => value,
+                        Err(e) => {
+                            return Err(ParseError::ParseIntFailure(e));
+                        }
+                    };
+                    let fract_attempt = ts.mark();
+                    if ::slackers_units::slk_tokenstream::consume_if!(ts, token, *token == b'/').is_some() {
+                        let denom_bytes = ::slackers_units::slk_tokenstream::consume_while!(
+                            ts,
+                            token,
+                            token.is_ascii_digit()
+                        );
+                        if denom_bytes.is_empty() {
+                            ts.reset(fract_attempt);
+                        } else {
+                            let denom_str = unsafe { str::from_utf8_unchecked(denom_bytes) };
+                            let parsed_denom =
+                                match ::slackers_units::data::NumberRepr::from_str_radix(denom_str, 10) {
+                                    Ok(value) => value,
+                                    Err(e) => {
+                                        return Err(ParseError::ParseIntFailure(e));
+                                    }
+                                };
+
+                            return Ok(Some(::slackers_units::data::RatioRepr::new_raw(
+                                parsed_integer,
+                                parsed_denom,
+                            )));
+                        }
+                    }
+                    Ok(Some(::slackers_units::data::RatioRepr::new_raw(
+                        parsed_integer,
+                        ::slackers_units::data::NUMBER_REPR_ONE,
+                    )))
+                }
+
+                const fn parse_integer<'a>(
+                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
+                ) -> Result<i32, ParseError<'a>> {
+                    ::slackers_units::slk_tokenstream::skip_while!(ts, token, token.is_ascii_whitespace());
+
+                    let integer_slice =
+                        ::slackers_units::slk_tokenstream::consume_while!(ts, token, token.is_ascii_digit());
+                    if integer_slice.is_empty() {
+                        return Err(ParseError::ExpectedValue);
+                    }
+
+                    let int_str = unsafe { str::from_utf8_unchecked(integer_slice) };
+
+                    match i32::from_str_radix(int_str, 10) {
+                        Ok(int) => Ok(int),
+                        Err(e) => Err(ParseError::I32ParseIntError(e)),
+                    }
+                }
+
+                const fn trim_end_matches<'s, 'm>(starter_str: &'s str, matcher: &'m str) -> &'s str {
+                    if matcher.is_empty() {
+                        return starter_str;
+                    }
+                    let true_starter_str = starter_str.as_bytes();
+                    let true_matcher = matcher.as_bytes();
+                    let matcher_len = true_matcher.len();
+
+                    let mut current_str = true_starter_str;
+                    'outer: loop {
+                        let current_str_len = current_str.len();
+                        if current_str_len < matcher_len {
+                            break;
+                        }
+                        let split_idx = current_str_len - matcher_len;
+                        let (truncated_str, end_slice) = current_str.split_at(split_idx);
+                        let mut idx = 0;
+                        'inner: loop {
+                            if idx >= matcher_len {
+                                current_str = truncated_str;
+                                break 'inner;
+                            }
+                            if end_slice[idx] != true_matcher[idx] {
+                                break 'outer;
+                            }
+                            idx += 1;
+                        }
+                    }
+                    // Safe due to &str invariants
+                    unsafe { str::from_utf8_unchecked(current_str) }
+                }
+
+                fn parse_ident<'a>(
+                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
+                ) -> Result<(Option<Prefix>, Option<UnitType>), ParseError<'a>> {
+                    ::slackers_units::slk_tokenstream::skip_while!(ts, token, token.is_ascii_whitespace());
+
+                    let ident_slice = ::slackers_units::slk_tokenstream::consume_while!(
+                        ts,
+                        token,
+                        token.is_ascii_alphabetic() || *token == b'_'
+                    );
+
+                    if ident_slice.is_empty() {
+                        return Err(ParseError::ExpectedValue);
+                    }
+
+                    if let Some((prefix, prefix_remainder)) = __PREFIX_TRIE__.parse(ident_slice)
+                        && let Some((unit, unit_remainder)) = __UNIT_TRIE__.parse(prefix_remainder)
+                    {
+                        if unit_remainder.is_empty() {
+                            if unit.get_map().contains(prefix.get_map()) {
+                                return Ok((Some(*prefix), Some(*unit)));
+                            } else {
+                                return Err(ParseError::UnsupportedPrefix(*prefix, *unit));
+                            }
+                        } else {
+                            return Err(ParseError::TrailingBytes(unit_remainder));
+                        }
+                    }
+                    if let Some((unit, unit_remainder)) = __UNIT_TRIE__.parse(ident_slice) {
+                        if unit_remainder.is_empty() {
+                            return Ok((None, Some(*unit)));
+                        } else {
+                            return Err(ParseError::TrailingBytes(unit_remainder));
+                        }
+                    }
+
+                    Err(ParseError::UnknownUnit(ident_slice))
+                }
+            }
+
         }
     }
 }
