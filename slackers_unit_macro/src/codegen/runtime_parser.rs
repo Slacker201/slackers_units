@@ -14,6 +14,11 @@ impl ValidatedSystem {
             .iter()
             .map(|runtime| format_ident!("{}", runtime.name))
             .collect();
+        let name_count = names.len();
+        let shortest_alias = self
+            .runtime_unit_data
+            .iter()
+            .map(|runtime| &runtime.shortest_alias);
         let vectors = self
             .runtime_unit_data
             .iter()
@@ -57,6 +62,20 @@ impl ValidatedSystem {
                         )*
                     }
                 }
+                pub const fn get_all() -> &'static [Self; #name_count] {
+                    &[
+                        #(
+                            Self::#names,
+                        )*
+                    ]
+                }
+                pub const fn get_shortest_alias(&self) -> &'static str {
+                    match self {
+                        #(
+                            Self::#names => &#shortest_alias,
+                        )*
+                    }
+                }
             }
         }
     }
@@ -65,8 +84,13 @@ impl ValidatedSystem {
         let names: Box<[_]> = self
             .runtime_prefix_data
             .iter()
-            .map(|runtime| format_ident!("{}", runtime.name))
+            .map(|runtime| &runtime.name)
             .collect();
+        let shortest_alias = self
+            .runtime_prefix_data
+            .iter()
+            .map(|runtime| &runtime.shortest_alias);
+        let name_count = names.len();
         let len = self.prefix_class_count.div_ceil(8);
         let maps = self
             .runtime_prefix_data
@@ -106,6 +130,20 @@ impl ValidatedSystem {
                             )*
                         }
                     }
+                    pub const fn get_all() -> &'static [Self; #name_count] {
+                        &[
+                            #(
+                                Self::#names,
+                            )*
+                        ]
+                    }
+                    pub const fn get_shortest_alias(&self) -> &'static str {
+                        match self {
+                            #(
+                                Self::#names => &#shortest_alias,
+                            )*
+                        }
+                    }
                 }
             }
         };
@@ -139,7 +177,7 @@ impl ValidatedSystem {
         let len = self.runtime_unit_data[0].vector.len();
         quote! {
             pub struct RuntimeParser;
-            #[derive(Debug)]
+            #[derive(Debug, PartialEq, Clone)]
             pub enum ParseError<'a> {
                 ParseIntFailure(::slackers_units::ParseIntError),
                 I32ParseIntError(core::num::ParseIntError),
@@ -150,7 +188,7 @@ impl ValidatedSystem {
                 ExpectedValue,
                 ExpectedClosingParen,
             }
-            #[derive(Clone, Copy, PartialEq, Eq)]
+            #[derive(Debug, Clone, Copy, PartialEq, Eq)]
             enum Op {
                 Mul,
                 Div,

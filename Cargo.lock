@@ -352,6 +352,7 @@ dependencies = [
  "num-rational",
  "num-traits",
  "phf",
+ "serde",
  "slackers_unit_macro",
  "slk-tokenstream",
  "slk_bitmap",

@@ -35,6 +35,7 @@ pub struct ValidationContext<'a> {
 #[derive(Debug)]
 pub struct RuntimeUnitData {
     pub name: Ident,
+    pub shortest_alias: String,
     pub vector: Box<[i32]>,
     pub multiplier: RatioRepr,
     pub grouping_bitmap: VariableSizeBitmap,
@@ -42,7 +43,8 @@ pub struct RuntimeUnitData {
 
 #[derive(Debug)]
 pub struct RuntimePrefixData {
-    pub name: String,
+    pub name: Ident,
+    pub shortest_alias: String,
     pub multiplier: RatioRepr,
     pub grouping_bitmap: VariableSizeBitmap,
 }

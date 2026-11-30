@@ -106,6 +106,7 @@ impl System {
                 RuntimeUnitData {
                     name: unit_def.name.clone(),
                     vector: vector.clone(),
+                    shortest_alias: unit_def.aliases.find_shortest(),
                     multiplier: *multiplier,
                     grouping_bitmap: bitmap.clone(),
                 }
@@ -120,7 +121,8 @@ impl System {
             .iter()
             .zip(prefix_bitmaps)
             .map(|(prefix_def, group_bitmap)| RuntimePrefixData {
-                name: prefix_def.name.to_string(),
+                name: prefix_def.name.clone(),
+                shortest_alias: prefix_def.aliases.find_shortest(),
                 multiplier: prefix_def.multiplier,
                 grouping_bitmap: group_bitmap.clone(),
             })
@@ -222,5 +224,22 @@ impl Hash for UnitContext {
         kv_refs.hash(state);
         self.prefix_data.hash(state);
         self.unit_data.hash(state);
+    }
+}
+
+impl Aliases {
+    fn find_shortest(&self) -> String {
+        let mut shortest = None;
+        let mut shortest_len = usize::MAX;
+        for alias in &self.aliases {
+            let al = alias.to_string();
+            let a_len = al.len();
+            if a_len < shortest_len {
+                shortest_len = a_len;
+                shortest = Some(al);
+            }
+        }
+
+        shortest.unwrap()
     }
 }

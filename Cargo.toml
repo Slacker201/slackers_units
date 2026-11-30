@@ -16,6 +16,7 @@ phf = {version="0.14.0", features=["macros"]}
 slackers_unit_macro = { version = "0.2.0", path = "./slackers_unit_macro" }
 slk-tokenstream = "0.6.3"
 typenum = "1.20.1"
+serde = {version = "1.0.229", optional = true}
 [dev-dependencies]
 trybuild = "1.0.125"
 
@@ -31,6 +32,7 @@ num-traits = "0.2.19"
 
 [features]
 default = ["converter_8"]
+serde = ["dep:serde", "slackers_unit_macro/serde"]
 converter_256 = ["slackers_unit_macro/converter_256"]
 converter_128 = ["slackers_unit_macro/converter_128"]
 converter_64 = ["slackers_unit_macro/converter_64"]
