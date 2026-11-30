@@ -91,7 +91,7 @@ impl EqOpt<Id> {
                         new_mult *= old_mult;
                     }
                 }
-                Ok((old_mult, uv))
+                Ok((new_mult, uv))
             }
             EqOpt::Atom {
                 multiplier,
