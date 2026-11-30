@@ -203,7 +203,7 @@ impl ValidatedSystem {
                     ]
                 }
                 fn __inner_new__(value: Self::__Inner_Input__) -> Self {
-                    Self::trait_new(value)
+                    Self::new(value)
                 }
             }
             impl<T: __inner_unit_trait__> UnitTrait for T {

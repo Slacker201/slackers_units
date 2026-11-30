@@ -14,10 +14,7 @@ use crate::{
 pub(crate) mod graph_context;
 type IdToMetadata = HashMap<Id, (RatioRepr, Box<[i32]>)>;
 impl System {
-    pub(crate) fn reduce_unit_equations(
-        &self,
-        gc: &GraphContext,
-    ) -> syn::Result<IdToMetadata> {
+    pub(crate) fn reduce_unit_equations(&self, gc: &GraphContext) -> syn::Result<IdToMetadata> {
         let mut alias_to_id = HashMap::new();
         let mut id_to_node = HashMap::new();
         for unit in &self.units {
