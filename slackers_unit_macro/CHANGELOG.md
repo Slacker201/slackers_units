@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1](https://github.com/Slacker201/slackers_units/compare/slackers_unit_macro-v0.2.0...slackers_unit_macro-v0.2.1) - 2026-11-30
+
+### Added
+
+- implement runtime parser
+- implement getters for prefix metadata
+- implement getter for unit multiplier
+- implement runtime metadata getters for units
+- *(validation)* implement minimum base count, no derived base checks
+- improve macro hygiene
+- implement better debug print
+
+### Fixed
+
+- fix infinite recursion in trait impl
+- fix no declared prefixes causing codegen issues
+- fix prefix_classes declaration allowed to be anywhere in prefix definition
+- *(validation)* make graph cycle detection ordering deterministic
+- make feature flags affect `Unit` macro construction
+- fix typenum hardcoded
+- fix the `Unit` constructor requiring a Ratio
+- make precision features set precision
+
+### Other
+
+- rename get bitmap function
+- basic docs for `unit` and `ut`
+- implement better generic names
+- *(cleanup)* clippy + fmt
+- deduplicate unit vector code
+
 ## [0.2.0](https://github.com/Slacker201/slackers_units/compare/slackers_unit_macro-v0.1.11...slackers_unit_macro-v0.2.0) - 2026-11-27
 
 ### Added

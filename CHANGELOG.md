@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1](https://github.com/Slacker201/slackers_units/compare/slackers_units-v0.4.0...slackers_units-v0.4.1) - 2026-11-30
+
+### Added
+
+- implement runtime parser
+- const prefix trie parser
+- implement getters for prefix metadata
+- implement getter for unit multiplier
+- implement runtime metadata getters for units
+
+### Fixed
+
+- fix infinite recursion in trait impl
+- fix no declared prefixes causing codegen issues
+- fix prefix_classes declaration allowed to be anywhere in prefix definition
+- fix denom sign on overflow being based on numer sign
+
+### Other
+
+- Merge pull request #52 from Slacker201/dev
+- rename get bitmap function
+- update todo
+- test for prefix_classes data being anywhere in prefix definition
+- make testing crate tests run on `cargo test`
+- implement basic compile fail/succeed tests
+- basic tests
+
 ## [0.4.0](https://github.com/Slacker201/slackers_units/compare/slackers_units-v0.3.3...slackers_units-v0.4.0) - 2026-11-27
 
 ### Other
