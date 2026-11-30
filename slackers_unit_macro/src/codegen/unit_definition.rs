@@ -195,7 +195,7 @@ impl ValidatedSystem {
                                     mul.push('*');
                                 }
                                 mul.push_str(unit.get_shortest_alias());
-                                multiplier *= unit.get_multiplier();
+                                multiplier /= unit.get_multiplier();
                                 if pow != 1 {
                                     mul.push_str(&format!("^{pow}"));
                                 }
@@ -206,7 +206,7 @@ impl ValidatedSystem {
                                     div.push('*');
                                 }
                                 div.push_str(unit.get_shortest_alias());
-                                multiplier /= unit.get_multiplier();
+                                multiplier *= unit.get_multiplier();
                                 if pow != 1 {
                                     div.push_str(&format!("^{pow}"));
                                 }
