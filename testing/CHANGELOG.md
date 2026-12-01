@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0](https://github.com/Slacker201/slackers_units/compare/testing-v0.2.0...testing-v0.3.0) - 2026-12-01
+
+### Added
+
+- scientific notation in runtime parser
+
+### Fixed
+
+- fix runtime parser power handling
+- fix no declared prefixes causing codegen issues
+
+### Other
+
+- Merge pull request #56 from Slacker201/dev
+- Merge pull request #55 from Slacker201/dev
+- release
+- test for prefix_classes data being anywhere in prefix definition
+- implement basic compile fail/succeed tests
+- basic tests
+
 ## [0.2.0](https://github.com/Slacker201/slackers_units/compare/testing-v0.1.0...testing-v0.2.0) - 2026-11-30
 
 ### Fixed

@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0](https://github.com/Slacker201/slackers_units/compare/slackers_unit_macro-v0.2.1...slackers_unit_macro-v0.3.0) - 2026-12-01
+
+### Added
+
+- scientific notation in runtime parser
+- serde support
+
+### Fixed
+
+- [**breaking**] remove fraction support
+- harden runtime parser against pow overflows
+- harden against overflows
+- fix runtime parser power handling
+- fix `0.1m^3` parsing as `(0.1m)^3` in unit macro
+- tentative fix for bad multiplication handling in pretty printer
+- fix pretty printer incorrectly applying multipliers
+- fix faulty power handling
+
+### Other
+
+- Merge pull request #55 from Slacker201/dev
+
 ## [0.2.1](https://github.com/Slacker201/slackers_units/compare/slackers_unit_macro-v0.2.0...slackers_unit_macro-v0.2.1) - 2026-11-30
 
 ### Added
