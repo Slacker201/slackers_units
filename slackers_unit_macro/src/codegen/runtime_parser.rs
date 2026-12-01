@@ -187,6 +187,7 @@ impl ValidatedSystem {
                 UnsupportedPrefix(Prefix, UnitType),
                 MismatchedUnitVector { expected: [i32; #len], got: [i32; #len] },
                 ExpectedValue,
+                ExpectedExponent,
                 ExpectedClosingParen,
             }
             #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,6 +196,7 @@ impl ValidatedSystem {
                 Div,
             }
 
+            #[derive(Debug)]
             struct ExprPiece {
                 number_mult: ::slackers_units::data::RatioRepr,
                 other_multiplier: ::slackers_units::data::RatioRepr,
@@ -242,7 +244,7 @@ impl ValidatedSystem {
                     ParseError<'a>,
                 > {
                     ts.skip_while(|c| c.is_ascii_whitespace());
-                    let expr_piece = Self::parse_pow(ts).unwrap();
+                    let expr_piece = Self::parse_pow(ts)?;
                     let mut fm = expr_piece.number_mult * expr_piece.other_multiplier;
                     let mut fv = expr_piece.uv;
 
@@ -299,7 +301,6 @@ impl ValidatedSystem {
                     }
                     Ok(ExprPiece { number_mult: slackers_units::data::RATIO_REPR_ONE, other_multiplier: start * expr.number_mult, uv: unit_vector })
                 }
-
                 fn parse_atom<'a>(
                     ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
                 ) -> Result<ExprPiece, ParseError<'a>> {
@@ -313,12 +314,12 @@ impl ValidatedSystem {
                             return Err(ParseError::ExpectedValue);
                         }
                         ts.skip_while(|c| c.is_ascii_whitespace());
-                        let atom = Self::parse_stand_alone_atom(ts)?;
+                        let atom = Self::parse_mul(ts)?;
                         ts.skip_while(|c| c.is_ascii_whitespace());
                         if ts.consume_if(|c| *c == b')').is_none() {
                             return Err(ParseError::ExpectedClosingParen);
                         }
-
+                        ts.skip_while(|c| c.is_ascii_whitespace());
                         Ok(ExprPiece { number_mult: ::slackers_units::data::RATIO_REPR_ONE, other_multiplier: atom.number_mult * atom.other_multiplier, uv: atom.uv })
                     }
                 }
@@ -357,127 +358,6 @@ impl ValidatedSystem {
                     };
 
                     Ok(ExprPiece { number_mult, other_multiplier: prefix_mult, uv: vect })
-                }
-
-                const fn parse_number<'a>(
-                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
-                ) -> Result<Option<::slackers_units::data::RatioRepr>, ParseError<'a>> {
-                    const TEN: ::slackers_units::data::NumberRepr = const {
-                        let mut first = [0u8; size_of::<::slackers_units::data::NumberRepr>()];
-                        first[size_of::<::slackers_units::data::NumberRepr>() - 1] = 10;
-                        ::slackers_units::data::NumberRepr::from_be_bytes(first)
-                    };
-
-                    let start = ts.mark();
-                    ::slackers_units::slk_tokenstream::skip_while!(ts, token, token.is_ascii_whitespace());
-                    let mut integer =
-                        ::slackers_units::slk_tokenstream::consume_while!(ts, token, token.is_ascii_digit());
-                    if ::slackers_units::slk_tokenstream::consume_if!(ts, token, *token == b'.').is_some() {
-                        let decimal = ::slackers_units::slk_tokenstream::consume_while!(
-                            ts,
-                            token,
-                            token.is_ascii_digit()
-                        );
-                        let mut decimal_str =
-                            Self::trim_end_matches(unsafe { str::from_utf8_unchecked(decimal) }, "0");
-                        let decimal_length = decimal_str.len();
-
-                        match (integer.is_empty(), decimal_str.is_empty()) {
-                            (true, false) => integer = b"0",
-                            (false, true) => decimal_str = "0",
-                            (false, false) => {}
-                            (true, true) => {
-                                ts.reset(start);
-                                return Ok(None);
-                            }
-                        }
-
-                        let integer_str = unsafe { str::from_utf8_unchecked(integer) };
-
-                        let parsed_integer =
-                            match ::slackers_units::data::NumberRepr::from_str_radix(integer_str, 10) {
-                                Ok(value) => value,
-                                Err(e) => {
-                                    return Err(ParseError::ParseIntFailure(e));
-                                }
-                            };
-                        let parsed_decimal =
-                            match ::slackers_units::data::NumberRepr::from_str_radix(decimal_str, 10) {
-                                Ok(value) => value,
-                                Err(e) => {
-                                    return Err(ParseError::ParseIntFailure(e));
-                                }
-                            };
-
-                        let denominator = TEN.pow(decimal_length as u32);
-
-                        let true_numerator = parsed_integer.mul(denominator).add(parsed_decimal);
-
-                        return Ok(Some(::slackers_units::data::RatioRepr::new_raw(
-                            true_numerator,
-                            denominator,
-                        )));
-                    }
-                    if integer.is_empty() {
-                        return Ok(None);
-                    }
-                    let parsed_integer = match ::slackers_units::data::NumberRepr::from_str_radix(
-                        unsafe { str::from_utf8_unchecked(integer) },
-                        10,
-                    ) {
-                        Ok(value) => value,
-                        Err(e) => {
-                            return Err(ParseError::ParseIntFailure(e));
-                        }
-                    };
-                    let fract_attempt = ts.mark();
-                    if ::slackers_units::slk_tokenstream::consume_if!(ts, token, *token == b'/').is_some() {
-                        let denom_bytes = ::slackers_units::slk_tokenstream::consume_while!(
-                            ts,
-                            token,
-                            token.is_ascii_digit()
-                        );
-                        if denom_bytes.is_empty() {
-                            ts.reset(fract_attempt);
-                        } else {
-                            let denom_str = unsafe { str::from_utf8_unchecked(denom_bytes) };
-                            let parsed_denom =
-                                match ::slackers_units::data::NumberRepr::from_str_radix(denom_str, 10) {
-                                    Ok(value) => value,
-                                    Err(e) => {
-                                        return Err(ParseError::ParseIntFailure(e));
-                                    }
-                                };
-
-                            return Ok(Some(::slackers_units::data::RatioRepr::new_raw(
-                                parsed_integer,
-                                parsed_denom,
-                            )));
-                        }
-                    }
-                    Ok(Some(::slackers_units::data::RatioRepr::new_raw(
-                        parsed_integer,
-                        ::slackers_units::data::NUMBER_REPR_ONE,
-                    )))
-                }
-
-                const fn parse_integer<'a>(
-                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
-                ) -> Result<i32, ParseError<'a>> {
-                    ::slackers_units::slk_tokenstream::skip_while!(ts, token, token.is_ascii_whitespace());
-
-                    let integer_slice =
-                        ::slackers_units::slk_tokenstream::consume_while!(ts, token, token.is_ascii_digit());
-                    if integer_slice.is_empty() {
-                        return Err(ParseError::ExpectedValue);
-                    }
-
-                    let int_str = unsafe { str::from_utf8_unchecked(integer_slice) };
-
-                    match i32::from_str_radix(int_str, 10) {
-                        Ok(int) => Ok(int),
-                        Err(e) => Err(ParseError::I32ParseIntError(e)),
-                    }
                 }
 
                 const fn trim_end_matches<'s, 'm>(starter_str: &'s str, matcher: &'m str) -> &'s str {
@@ -550,7 +430,193 @@ impl ValidatedSystem {
 
                     Err(ParseError::UnknownUnit(ident_slice))
                 }
+
+                fn parse_number<'a>(
+                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
+                ) -> Result<Option<::slackers_units::data::RatioRepr>, ParseError<'a>> {
+                    const TEN: ::slackers_units::data::NumberRepr = const {
+                        let mut first = [0u8; size_of::<::slackers_units::data::NumberRepr>()];
+                        first[size_of::<::slackers_units::data::NumberRepr>() - 1] = 10;
+                        ::slackers_units::data::NumberRepr::from_be_bytes(first)
+                    };
+
+                    let start = ts.mark();
+                    ::slackers_units::slk_tokenstream::skip_while!(ts, token, token.is_ascii_whitespace());
+                    let is_negative =
+                        ::slackers_units::slk_tokenstream::consume_if!(ts, t, *t == b'-').is_some();
+                    ::slackers_units::slk_tokenstream::skip_while!(ts, token, token.is_ascii_whitespace());
+                    let mut integer =
+                        ::slackers_units::slk_tokenstream::consume_while!(ts, token, token.is_ascii_digit());
+                    if ::slackers_units::slk_tokenstream::consume_if!(ts, token, *token == b'.').is_some() {
+                        let decimal_is_negative =
+                            ::slackers_units::slk_tokenstream::consume_if!(ts, t, *t == b'-').is_some();
+                        let decimal = ::slackers_units::slk_tokenstream::consume_while!(
+                            ts,
+                            token,
+                            token.is_ascii_digit()
+                        );
+                        let mut decimal_str =
+                            Self::trim_end_matches(unsafe { str::from_utf8_unchecked(decimal) }, "0");
+                        let decimal_length = decimal_str.len();
+
+                        match (integer.is_empty(), decimal_str.is_empty()) {
+                            (true, false) => integer = b"0",
+                            (false, true) => decimal_str = "0",
+                            (false, false) => {}
+                            (true, true) => {
+                                ts.reset(start);
+                                return Ok(None);
+                            }
+                        }
+
+                        let integer_str = unsafe { str::from_utf8_unchecked(integer) };
+
+                        let parsed_integer =
+                            match integer_str.parse::<::slackers_units::data::NumberRepr>() {
+                                Ok(value) => {
+                                    if is_negative {
+                                        value.neg()
+                                    } else {
+                                        value
+                                    }
+                                }
+                                Err(e) => {
+                                    return Err(ParseError::ParseIntFailure(e));
+                                }
+                            };
+                        let parsed_decimal =
+                            match decimal_str.parse::<::slackers_units::data::NumberRepr>() {
+                                Ok(value) => {
+                                    if decimal_is_negative {
+                                        value.neg()
+                                    } else {
+                                        value
+                                    }
+                                }
+                                Err(e) => {
+                                    return Err(ParseError::ParseIntFailure(e));
+                                }
+                            };
+                        let potential_scientific_exponent =
+                            if ::slackers_units::slk_tokenstream::consume_if!(ts, t, *t == b'e').is_some() {
+                                let is_negative = ts.consume_if(|b| *b == b'-').is_some();
+                                let exponent = ts.consume_while(|c| c.is_ascii_digit());
+                                if exponent.is_empty() {
+                                    return Err(ParseError::ExpectedExponent);
+                                }
+                                let exp_str = unsafe { str::from_utf8_unchecked(exponent) };
+                                let exp = match exp_str.parse::<i32>() {
+                                    Ok(v) => v,
+                                    Err(e) => return Err(ParseError::I32ParseIntError(e)),
+                                };
+                                if is_negative { -exp } else { exp }
+                            } else {
+                                0
+                            };
+
+                        let denominator = TEN.pow(decimal_length as u32);
+
+                        let true_numerator = parsed_integer.mul(denominator).add(parsed_decimal);
+
+                        let sci_scale = ::slackers_units::data::RatioRepr::new_raw(
+                            TEN.pow(potential_scientific_exponent.abs().cast_unsigned()),
+                            ::slackers_units::data::NUMBER_REPR_ONE,
+                        );
+                        let mut rat = ::slackers_units::data::RatioRepr::new_raw(true_numerator, denominator);
+                        if potential_scientific_exponent.is_negative() {
+                            rat /= sci_scale;
+                        } else {
+                            rat *= sci_scale;
+                        }
+
+                        return Ok(Some(rat));
+                    }
+                    if integer.is_empty() {
+                        return Ok(None);
+                    }
+                    let parsed_integer = match unsafe { str::from_utf8_unchecked(integer) }.parse::<::slackers_units::data::NumberRepr>() {
+                        Ok(value) => value,
+                        Err(e) => {
+                            return Err(ParseError::ParseIntFailure(e));
+                        }
+                    };
+                    let fract_attempt = ts.mark();
+                    if ::slackers_units::slk_tokenstream::consume_if!(ts, token, *token == b'/').is_some() {
+                        let denom_bytes = ::slackers_units::slk_tokenstream::consume_while!(
+                            ts,
+                            token,
+                            token.is_ascii_digit()
+                        );
+                        if denom_bytes.is_empty() {
+                            ts.reset(fract_attempt);
+                        } else {
+                            let denom_str = unsafe { str::from_utf8_unchecked(denom_bytes) };
+                            let parsed_denom =
+                                match denom_str.parse::<::slackers_units::data::NumberRepr>() {
+                                    Ok(value) => value,
+                                    Err(e) => {
+                                        return Err(ParseError::ParseIntFailure(e));
+                                    }
+                                };
+
+                            return Ok(Some(::slackers_units::data::RatioRepr::new_raw(
+                                parsed_integer,
+                                parsed_denom,
+                            )));
+                        }
+                    }
+                    let potential_scientific_exponent =
+                        if ::slackers_units::slk_tokenstream::consume_if!(ts, t, *t == b'e').is_some() {
+                            let is_negative = ts.consume_if(|b| *b == b'-').is_some();
+                            let exponent = ts.consume_while(|c| c.is_ascii_digit());
+                            if exponent.is_empty() {
+                                return Err(ParseError::ExpectedExponent);
+                            }
+                            let exp_str = unsafe { str::from_utf8_unchecked(exponent) };
+                            let exp = match exp_str.parse::<i32>() {
+                                Ok(v) => v,
+                                Err(e) => return Err(ParseError::I32ParseIntError(e)),
+                            };
+                            if is_negative { -exp } else { exp }
+                        } else {
+                            0
+                        };
+                    let sci_mult = TEN.pow(potential_scientific_exponent.abs().cast_unsigned());
+
+                    let mut rat = ::slackers_units::data::RatioRepr::new_raw(
+                        parsed_integer,
+                        ::slackers_units::data::NUMBER_REPR_ONE,
+                    );
+
+                    if potential_scientific_exponent.is_negative() {
+                        rat /= sci_mult;
+                    } else {
+                        rat *= sci_mult;
+                    }
+                    Ok(Some(rat))
+                }
+
+                const fn parse_integer<'a>(
+                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
+                ) -> Result<i32, ParseError<'a>> {
+                    ::slackers_units::slk_tokenstream::skip_while!(ts, token, token.is_ascii_whitespace());
+
+                    let integer_slice =
+                        ::slackers_units::slk_tokenstream::consume_while!(ts, token, token.is_ascii_digit());
+                    if integer_slice.is_empty() {
+                        return Err(ParseError::ExpectedValue);
+                    }
+
+                    let int_str = unsafe { str::from_utf8_unchecked(integer_slice) };
+
+
+                    match i32::from_str_radix(int_str, 10) {
+                        Ok(int) => Ok(int),
+                        Err(e) => Err(ParseError::I32ParseIntError(e)),
+                    }
+                }
             }
+
 
 
         }

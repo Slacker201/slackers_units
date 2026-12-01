@@ -127,8 +127,8 @@ impl EqOpt<Id> {
                 first: _,
                 next: _,
                 span: _,
-            } => None,
-            EqOpt::Pow {
+            }
+            | EqOpt::Pow {
                 lhs: _,
                 pow: _,
                 span: _,
