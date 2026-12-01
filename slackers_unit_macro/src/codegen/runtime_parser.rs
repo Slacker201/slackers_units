@@ -403,30 +403,6 @@ impl ValidatedSystem {
                             return Err(ParseError::ParseIntFailure(e));
                         }
                     };
-                    let fract_attempt = ts.mark();
-                    if ::slackers_units::slk_tokenstream::consume_if!(ts, token, *token == b'/').is_some() {
-                        let denom_bytes = ::slackers_units::slk_tokenstream::consume_while!(
-                            ts,
-                            token,
-                            token.is_ascii_digit()
-                        );
-                        if denom_bytes.is_empty() {
-                            ts.reset(fract_attempt);
-                        } else {
-                            let denom_str = unsafe { str::from_utf8_unchecked(denom_bytes) };
-                            let parsed_denom = match denom_str.parse::<::slackers_units::data::NumberRepr>() {
-                                Ok(value) => value,
-                                Err(e) => {
-                                    return Err(ParseError::ParseIntFailure(e));
-                                }
-                            };
-
-                            return Ok(Some(::slackers_units::data::RatioRepr::new_raw(
-                                parsed_integer,
-                                parsed_denom,
-                            )));
-                        }
-                    }
                     let potential_scientific_exponent =
                         if ::slackers_units::slk_tokenstream::consume_if!(ts, t, *t == b'e').is_some() {
                             let is_negative = ts.consume_if(|b| *b == b'-').is_some();
@@ -454,6 +430,9 @@ impl ValidatedSystem {
                         rat /= sci_mult;
                     } else {
                         rat *= sci_mult;
+                    }
+                    if is_negative {
+                        rat = -rat;
                     }
                     Ok(Some(rat))
                 }
