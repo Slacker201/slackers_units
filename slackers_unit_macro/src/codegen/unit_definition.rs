@@ -483,6 +483,9 @@ impl ValidatedSystem {
                     ParseError::ExpectedExponent => {
                         write!(f, "Expected exponent")
                     }
+                    ParseError::ExpectedNumberSomewhere => {
+                        write!(f, "Expected number somewhere")
+                    }
                 }
             }
         }

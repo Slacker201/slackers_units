@@ -189,6 +189,7 @@ impl ValidatedSystem {
                 ExpectedValue,
                 ExpectedExponent,
                 ExpectedClosingParen,
+                ExpectedNumberSomewhere,
             }
             #[derive(Debug, Clone, Copy, PartialEq, Eq)]
             enum Op {
@@ -220,144 +221,6 @@ impl ValidatedSystem {
                     Ok(U::trait_new(
                         ::slackers_units::conversion::Conversion::convert(multiplier),
                     ))
-                }
-
-                fn parse_full_expression<'a>(
-                    expr: &'a str,
-                ) -> Result<ExprPiece, ParseError<'a>> {
-                    let mut token_stream = ::slackers_units::slk_tokenstream::TokenStream::new(expr.as_bytes());
-                    let r = Self::parse_mul(&mut token_stream)?;
-
-                    token_stream.consume_while(|c| c.is_ascii_whitespace());
-
-                    if !token_stream.is_empty() {
-                        return Err(ParseError::TrailingBytes(token_stream.remainder()));
-                    }
-
-                    Ok(r)
-                }
-
-                fn parse_mul<'a>(
-                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
-                ) -> Result<
-                    ExprPiece,
-                    ParseError<'a>,
-                > {
-                    ts.skip_while(|c| c.is_ascii_whitespace());
-                    let expr_piece = Self::parse_pow(ts)?;
-                    let mut fm = expr_piece.number_mult * expr_piece.other_multiplier;
-                    let mut fv = expr_piece.uv;
-
-                    ts.skip_while(|c| c.is_ascii_whitespace());
-                    while let Some(op) = ts.consume_if_some(|c| match c {
-                        b'*' => Some(Op::Mul),
-                        b'/' => Some(Op::Div),
-                        _ => None,
-                    }) {
-                        let expr_piece = Self::parse_pow(ts)?;
-                        let multiplier = expr_piece.number_mult * expr_piece.other_multiplier;
-                        let unit_vector = expr_piece.uv;
-
-                        match op {
-                            Op::Mul => {
-                                fm *= multiplier;
-                                fv.iter_mut().zip(unit_vector).for_each(|(fd, n)| *fd += n);
-                            }
-                            Op::Div => {
-                                fm /= multiplier;
-                                fv.iter_mut().zip(unit_vector).for_each(|(fd, n)| *fd -= n);
-                            }
-                        }
-                        ts.skip_while(|c| c.is_ascii_whitespace());
-                    }
-
-                    Ok(ExprPiece { number_mult: ::slackers_units::data::RATIO_REPR_ONE, other_multiplier: fm, uv: fv })
-                }
-
-                fn parse_pow<'a>(
-                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
-                ) -> Result<ExprPiece, ParseError<'a>> {
-                    ::slackers_units::slk_tokenstream::skip_while!(ts, token, token.is_ascii_whitespace());
-                    let expr = Self::parse_atom(ts)?;
-                    let mut unit_vector = expr.uv;
-                    let power = if ts.consume_if(|token| *token == b'^').is_some() {
-                        let integer = Self::parse_integer(ts)?;
-                        integer
-                    } else {
-                        1
-                    };
-
-                    unit_vector.iter_mut().for_each(|dim| *dim *= power);
-                    let original_multiplier = if power.is_negative() {
-                        expr.other_multiplier.recip()
-                    } else {
-                        expr.other_multiplier
-                    };
-
-                    let mut start = ::slackers_units::data::RATIO_REPR_ONE;
-
-                    for _ in 0..power.abs() {
-                        start *= original_multiplier;
-                    }
-                    Ok(ExprPiece { number_mult: slackers_units::data::RATIO_REPR_ONE, other_multiplier: start * expr.number_mult, uv: unit_vector })
-                }
-                fn parse_atom<'a>(
-                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
-                ) -> Result<ExprPiece, ParseError<'a>> {
-                    let start = ts.mark();
-                    if let Ok(atom) = Self::parse_stand_alone_atom(ts) {
-                        Ok(atom)
-                    } else {
-                        ts.reset(start);
-                        ts.skip_while(|c| c.is_ascii_whitespace());
-                        if ts.consume_if(|c| *c == b'(').is_none() {
-                            return Err(ParseError::ExpectedValue);
-                        }
-                        ts.skip_while(|c| c.is_ascii_whitespace());
-                        let atom = Self::parse_mul(ts)?;
-                        ts.skip_while(|c| c.is_ascii_whitespace());
-                        if ts.consume_if(|c| *c == b')').is_none() {
-                            return Err(ParseError::ExpectedClosingParen);
-                        }
-                        ts.skip_while(|c| c.is_ascii_whitespace());
-                        Ok(ExprPiece { number_mult: ::slackers_units::data::RATIO_REPR_ONE, other_multiplier: atom.number_mult * atom.other_multiplier, uv: atom.uv })
-                    }
-                }
-
-                fn parse_stand_alone_atom<'a>(
-                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
-                ) -> Result<ExprPiece, ParseError<'a>> {
-                    ::slackers_units::slk_tokenstream::skip_while!(ts, token, token.is_ascii_whitespace());
-                    let mut found_number = false;
-                    let number_mult = match Self::parse_number(ts) {
-                        Ok(Some(number)) => {
-                            found_number = true;
-                            number
-                        }
-                        Ok(None) => ::slackers_units::data::RATIO_REPR_ONE,
-                        Err(e) => return Err(e),
-                    };
-                    let start = ts.mark();
-                    let (prefix_mult, vect) = match Self::parse_ident(ts) {
-                        Ok((prefix, unit)) => {
-                            let prefix_multiplier = prefix
-                                .map(|prefix| prefix.get_multiplier())
-                                .unwrap_or(::slackers_units::Ratio::ONE);
-                            let (unit_multiplier, unit_vector) = unit
-                                .map(|unit| (unit.get_multiplier(), unit.get_vector()))
-                                .unwrap_or((::slackers_units::data::RATIO_REPR_ONE, [0; #len]));
-                            (prefix_multiplier * unit_multiplier, unit_vector)
-                        }
-                        Err(e) if !found_number => {
-                            return Err(e);
-                        }
-                        Err(_) => {
-                            ts.reset(start);
-                            (::slackers_units::data::RatioRepr::ONE, [0; #len])
-                        }
-                    };
-
-                    Ok(ExprPiece { number_mult, other_multiplier: prefix_mult, uv: vect })
                 }
 
                 const fn trim_end_matches<'s, 'm>(starter_str: &'s str, matcher: &'m str) -> &'s str {
@@ -615,10 +478,166 @@ impl ValidatedSystem {
                         Err(e) => Err(ParseError::I32ParseIntError(e)),
                     }
                 }
+
+                fn parse_full_expression<'a>(expr: &'a str) -> Result<ExprPiece, ParseError<'a>> {
+                    let mut token_stream = ::slackers_units::slk_tokenstream::TokenStream::new(expr.as_bytes());
+                    let mut got_number = false;
+                    let r = Self::parse_mul(&mut token_stream, &mut got_number)?;
+
+                    if !got_number {
+                        return Err(ParseError::ExpectedNumberSomewhere);
+                    }
+
+                    token_stream.consume_while(|c| c.is_ascii_whitespace());
+
+                    if !token_stream.is_empty() {
+                        return Err(ParseError::TrailingBytes(token_stream.remainder()));
+                    }
+
+                    Ok(r)
+                }
+
+                fn parse_mul<'a>(
+                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
+                    got_number: &mut bool,
+                ) -> Result<ExprPiece, ParseError<'a>> {
+                    ts.skip_while(|c| c.is_ascii_whitespace());
+                    let expr_piece = Self::parse_pow(ts, got_number)?;
+                    let mut fm = expr_piece.number_mult * expr_piece.other_multiplier;
+                    let mut fv = expr_piece.uv;
+
+                    ts.skip_while(|c| c.is_ascii_whitespace());
+                    while let Some(op) = ts.consume_if_some(|c| match c {
+                        b'*' => Some(Op::Mul),
+                        b'/' => Some(Op::Div),
+                        _ => None,
+                    }) {
+                        let expr_piece = Self::parse_pow(ts, got_number)?;
+                        let multiplier = expr_piece.number_mult * expr_piece.other_multiplier;
+                        let unit_vector = expr_piece.uv;
+
+                        match op {
+                            Op::Mul => {
+                                fm *= multiplier;
+                                fv.iter_mut().zip(unit_vector).for_each(|(fd, n)| *fd += n);
+                            }
+                            Op::Div => {
+                                fm /= multiplier;
+                                fv.iter_mut().zip(unit_vector).for_each(|(fd, n)| *fd -= n);
+                            }
+                        }
+                        ts.skip_while(|c| c.is_ascii_whitespace());
+                    }
+
+                    Ok(ExprPiece {
+                        number_mult: ::slackers_units::data::RATIO_REPR_ONE,
+                        other_multiplier: fm,
+                        uv: fv,
+                    })
+                }
+
+                fn parse_pow<'a>(
+                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
+                    got_number: &mut bool,
+                ) -> Result<ExprPiece, ParseError<'a>> {
+                    ::slackers_units::slk_tokenstream::skip_while!(ts, token, token.is_ascii_whitespace());
+                    let expr = Self::parse_atom(ts, got_number)?;
+                    let mut unit_vector = expr.uv;
+                    let power = if ts.consume_if(|token| *token == b'^').is_some() {
+                        let integer = Self::parse_integer(ts)?;
+                        integer
+                    } else {
+                        1
+                    };
+
+                    unit_vector.iter_mut().for_each(|dim| *dim *= power);
+                    let original_multiplier = if power.is_negative() {
+                        expr.other_multiplier.recip()
+                    } else {
+                        expr.other_multiplier
+                    };
+
+                    let mut start = ::slackers_units::data::RATIO_REPR_ONE;
+
+                    for _ in 0..power.abs() {
+                        start *= original_multiplier;
+                    }
+                    Ok(ExprPiece {
+                        number_mult: slackers_units::data::RATIO_REPR_ONE,
+                        other_multiplier: start * expr.number_mult,
+                        uv: unit_vector,
+                    })
+                }
+                fn parse_atom<'a>(
+                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
+                    got_number: &mut bool,
+                ) -> Result<ExprPiece, ParseError<'a>> {
+                    let start = ts.mark();
+                    if let Ok(atom) = Self::parse_stand_alone_atom(ts, got_number) {
+                        Ok(atom)
+                    } else {
+                        ts.reset(start);
+                        ts.skip_while(|c| c.is_ascii_whitespace());
+                        if ts.consume_if(|c| *c == b'(').is_none() {
+                            return Err(ParseError::ExpectedValue);
+                        }
+                        ts.skip_while(|c| c.is_ascii_whitespace());
+                        let atom = Self::parse_mul(ts, got_number)?;
+                        ts.skip_while(|c| c.is_ascii_whitespace());
+                        if ts.consume_if(|c| *c == b')').is_none() {
+                            return Err(ParseError::ExpectedClosingParen);
+                        }
+                        ts.skip_while(|c| c.is_ascii_whitespace());
+                        Ok(ExprPiece {
+                            number_mult: ::slackers_units::data::RATIO_REPR_ONE,
+                            other_multiplier: atom.number_mult * atom.other_multiplier,
+                            uv: atom.uv,
+                        })
+                    }
+                }
+
+                fn parse_stand_alone_atom<'a>(
+                    ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
+                    got_number: &mut bool,
+                ) -> Result<ExprPiece, ParseError<'a>> {
+                    ::slackers_units::slk_tokenstream::skip_while!(ts, token, token.is_ascii_whitespace());
+                    let mut found_number = false;
+                    let number_mult = match Self::parse_number(ts) {
+                        Ok(Some(number)) => {
+                            found_number = true;
+                            *got_number = true;
+                            number
+                        }
+                        Ok(None) => ::slackers_units::data::RATIO_REPR_ONE,
+                        Err(e) => return Err(e),
+                    };
+                    let start = ts.mark();
+                    let (prefix_mult, vect) = match Self::parse_ident(ts) {
+                        Ok((prefix, unit)) => {
+                            let prefix_multiplier = prefix
+                                .map(|prefix| prefix.get_multiplier())
+                                .unwrap_or(::slackers_units::Ratio::ONE);
+                            let (unit_multiplier, unit_vector) = unit
+                                .map(|unit| (unit.get_multiplier(), unit.get_vector()))
+                                .unwrap_or((::slackers_units::data::RATIO_REPR_ONE, [0; #len]));
+                            (prefix_multiplier * unit_multiplier, unit_vector)
+                        }
+                        Err(e) if !found_number => {
+                            return Err(e);
+                        }
+                        Err(_) => {
+                            ts.reset(start);
+                            (::slackers_units::data::RatioRepr::ONE, [0; #len])
+                        }
+                    };
+
+                    Ok(ExprPiece {
+                        number_mult,
+                        other_multiplier: prefix_mult,
+                        uv: vect,
+                    })
+                }
             }
-
-
-
         }
     }
 }

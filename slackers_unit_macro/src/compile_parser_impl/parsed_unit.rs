@@ -226,36 +226,40 @@ impl<const V: bool> ParsedUnit<V> {
 
 impl DecimalWrapper {
     pub fn get_integer() -> TokenStream {
+        #[cfg(debug_assertions)]
+        const OVERFLOW_HANDLING: u8 = 2;
+        #[cfg(not(debug_assertions))]
+        const OVERFLOW_HANDLING: u8 = 0;
         cfg_select! {
             feature = "converter_256" => {
-                quote! { ::slackers_units::Bint::<true, 256, 0, 0> }
+                quote! { ::slackers_units::Bint::<true, 256, 0, #OVERFLOW_HANDLING> }
             }
             feature = "converter_128" => {
-                quote! { ::slackers_units::Bint::<true, 128, 0, 0> }
+                quote! { ::slackers_units::Bint::<true, 128, 0, #OVERFLOW_HANDLING> }
             }
             feature = "converter_64" => {
-                quote! { ::slackers_units::Bint::<true, 64, 0, 0> }
+                quote! { ::slackers_units::Bint::<true, 64, 0, #OVERFLOW_HANDLING> }
             }
             feature = "converter_32" => {
-                quote! { ::slackers_units::Bint::<true, 32, 0, 0> }
+                quote! { ::slackers_units::Bint::<true, 32, 0, #OVERFLOW_HANDLING> }
             }
             feature = "converter_16" => {
-                quote! { ::slackers_units::Bint::<true, 16, 0, 0> }
+                quote! { ::slackers_units::Bint::<true, 16, 0, #OVERFLOW_HANDLING> }
             }
             feature = "converter_8" => {
-                quote! { ::slackers_units::Bint::<true, 8, 0, 0> }
+                quote! { ::slackers_units::Bint::<true, 8, 0, #OVERFLOW_HANDLING> }
             }
             feature = "converter_4" => {
-                quote! { ::slackers_units::Bint::<true, 4, 0, 0> }
+                quote! { ::slackers_units::Bint::<true, 4, 0, #OVERFLOW_HANDLING> }
             }
             feature = "converter_2" => {
-                quote!{ ::slackers_units::Bint::<true, 2, 0, 0> }
+                quote!{ ::slackers_units::Bint::<true, 2, 0, #OVERFLOW_HANDLING> }
             }
             feature = "converter_1" => {
-                quote!{ ::slackers_units::Bint::<true, 1, 0, 0> }
+                quote!{ ::slackers_units::Bint::<true, 1, 0, #OVERFLOW_HANDLING> }
             }
             _ => {
-                quote! { ::slackers_units::Bint::<true, 8, 0, 0> }
+                quote! { ::slackers_units::Bint::<true, 8, 0, #OVERFLOW_HANDLING> }
             }
         }
     }
