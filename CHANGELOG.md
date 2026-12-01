@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1](https://github.com/Slacker201/slackers_units/compare/slackers_units-v0.5.0...slackers_units-v0.5.1) - 2026-12-01
+
+### Fixed
+
+- fix bad serde path
+
+### Other
+
+- Merge pull request #57 from Slacker201/dev
+
 ## [0.5.0](https://github.com/Slacker201/slackers_units/compare/slackers_units-v0.4.1...slackers_units-v0.5.0) - 2026-12-01
 
 ### Added
