@@ -176,7 +176,6 @@ impl ValidatedSystem {
     pub fn generate_parser(&self) -> TokenStream {
         let len = self.runtime_unit_data[0].vector.len();
         quote! {
-
             pub struct RuntimeParser;
             #[derive(Debug, PartialEq, Clone)]
             pub enum ParseError<'a> {
@@ -190,6 +189,7 @@ impl ValidatedSystem {
                 ExpectedExponent,
                 ExpectedClosingParen,
                 ExpectedNumberSomewhere,
+                ScientificExponentOverflow(i32),
             }
             #[derive(Debug, Clone, Copy, PartialEq, Eq)]
             enum Op {
@@ -334,32 +334,30 @@ impl ValidatedSystem {
 
                         let integer_str = unsafe { str::from_utf8_unchecked(integer) };
 
-                        let parsed_integer =
-                            match integer_str.parse::<::slackers_units::data::NumberRepr>() {
-                                Ok(value) => {
-                                    if is_negative {
-                                        value.neg()
-                                    } else {
-                                        value
-                                    }
+                        let parsed_integer = match integer_str.parse::<::slackers_units::data::NumberRepr>() {
+                            Ok(value) => {
+                                if is_negative {
+                                    value.neg()
+                                } else {
+                                    value
                                 }
-                                Err(e) => {
-                                    return Err(ParseError::ParseIntFailure(e));
+                            }
+                            Err(e) => {
+                                return Err(ParseError::ParseIntFailure(e));
+                            }
+                        };
+                        let parsed_decimal = match decimal_str.parse::<::slackers_units::data::NumberRepr>() {
+                            Ok(value) => {
+                                if decimal_is_negative {
+                                    value.neg()
+                                } else {
+                                    value
                                 }
-                            };
-                        let parsed_decimal =
-                            match decimal_str.parse::<::slackers_units::data::NumberRepr>() {
-                                Ok(value) => {
-                                    if decimal_is_negative {
-                                        value.neg()
-                                    } else {
-                                        value
-                                    }
-                                }
-                                Err(e) => {
-                                    return Err(ParseError::ParseIntFailure(e));
-                                }
-                            };
+                            }
+                            Err(e) => {
+                                return Err(ParseError::ParseIntFailure(e));
+                            }
+                        };
                         let potential_scientific_exponent =
                             if ::slackers_units::slk_tokenstream::consume_if!(ts, t, *t == b'e').is_some() {
                                 let is_negative = ts.consume_if(|b| *b == b'-').is_some();
@@ -377,12 +375,12 @@ impl ValidatedSystem {
                                 0
                             };
 
-                        let denominator = TEN.pow(decimal_length as u32);
+                        let denominator = TEN.checked_pow(decimal_length as u32).ok_or(ParseError::ScientificExponentOverflow(decimal_length as i32))?;
 
                         let true_numerator = parsed_integer.mul(denominator).add(parsed_decimal);
 
                         let sci_scale = ::slackers_units::data::RatioRepr::new_raw(
-                            TEN.pow(potential_scientific_exponent.abs().cast_unsigned()),
+                            TEN.checked_pow(potential_scientific_exponent.abs().cast_unsigned()).ok_or(ParseError::ScientificExponentOverflow(potential_scientific_exponent))?,
                             ::slackers_units::data::NUMBER_REPR_ONE,
                         );
                         let mut rat = ::slackers_units::data::RatioRepr::new_raw(true_numerator, denominator);
@@ -397,7 +395,9 @@ impl ValidatedSystem {
                     if integer.is_empty() {
                         return Ok(None);
                     }
-                    let parsed_integer = match unsafe { str::from_utf8_unchecked(integer) }.parse::<::slackers_units::data::NumberRepr>() {
+                    let parsed_integer = match unsafe { str::from_utf8_unchecked(integer) }
+                        .parse::<::slackers_units::data::NumberRepr>()
+                    {
                         Ok(value) => value,
                         Err(e) => {
                             return Err(ParseError::ParseIntFailure(e));
@@ -414,13 +414,12 @@ impl ValidatedSystem {
                             ts.reset(fract_attempt);
                         } else {
                             let denom_str = unsafe { str::from_utf8_unchecked(denom_bytes) };
-                            let parsed_denom =
-                                match denom_str.parse::<::slackers_units::data::NumberRepr>() {
-                                    Ok(value) => value,
-                                    Err(e) => {
-                                        return Err(ParseError::ParseIntFailure(e));
-                                    }
-                                };
+                            let parsed_denom = match denom_str.parse::<::slackers_units::data::NumberRepr>() {
+                                Ok(value) => value,
+                                Err(e) => {
+                                    return Err(ParseError::ParseIntFailure(e));
+                                }
+                            };
 
                             return Ok(Some(::slackers_units::data::RatioRepr::new_raw(
                                 parsed_integer,
@@ -444,7 +443,7 @@ impl ValidatedSystem {
                         } else {
                             0
                         };
-                    let sci_mult = TEN.pow(potential_scientific_exponent.abs().cast_unsigned());
+                    let sci_mult = TEN.checked_pow(potential_scientific_exponent.abs().cast_unsigned()).ok_or(ParseError::ScientificExponentOverflow(potential_scientific_exponent))?;
 
                     let mut rat = ::slackers_units::data::RatioRepr::new_raw(
                         parsed_integer,
@@ -471,7 +470,6 @@ impl ValidatedSystem {
                     }
 
                     let int_str = unsafe { str::from_utf8_unchecked(integer_slice) };
-
 
                     match i32::from_str_radix(int_str, 10) {
                         Ok(int) => Ok(int),
@@ -573,26 +571,27 @@ impl ValidatedSystem {
                     got_number: &mut bool,
                 ) -> Result<ExprPiece, ParseError<'a>> {
                     let start = ts.mark();
-                    if let Ok(atom) = Self::parse_stand_alone_atom(ts, got_number) {
-                        Ok(atom)
-                    } else {
-                        ts.reset(start);
-                        ts.skip_while(|c| c.is_ascii_whitespace());
-                        if ts.consume_if(|c| *c == b'(').is_none() {
-                            return Err(ParseError::ExpectedValue);
+                    match Self::parse_stand_alone_atom(ts, got_number) {
+                        Ok(atom) => Ok(atom),
+                        Err(e) => {
+                            ts.reset(start);
+                            ts.skip_while(|c| c.is_ascii_whitespace());
+                            if ts.consume_if(|c| *c == b'(').is_none() {
+                                return Err(e);
+                            }
+                            ts.skip_while(|c| c.is_ascii_whitespace());
+                            let atom = Self::parse_mul(ts, got_number)?;
+                            ts.skip_while(|c| c.is_ascii_whitespace());
+                            if ts.consume_if(|c| *c == b')').is_none() {
+                                return Err(ParseError::ExpectedClosingParen);
+                            }
+                            ts.skip_while(|c| c.is_ascii_whitespace());
+                            Ok(ExprPiece {
+                                number_mult: ::slackers_units::data::RATIO_REPR_ONE,
+                                other_multiplier: atom.number_mult * atom.other_multiplier,
+                                uv: atom.uv,
+                            })
                         }
-                        ts.skip_while(|c| c.is_ascii_whitespace());
-                        let atom = Self::parse_mul(ts, got_number)?;
-                        ts.skip_while(|c| c.is_ascii_whitespace());
-                        if ts.consume_if(|c| *c == b')').is_none() {
-                            return Err(ParseError::ExpectedClosingParen);
-                        }
-                        ts.skip_while(|c| c.is_ascii_whitespace());
-                        Ok(ExprPiece {
-                            number_mult: ::slackers_units::data::RATIO_REPR_ONE,
-                            other_multiplier: atom.number_mult * atom.other_multiplier,
-                            uv: atom.uv,
-                        })
                     }
                 }
 
@@ -638,6 +637,7 @@ impl ValidatedSystem {
                     })
                 }
             }
+
         }
     }
 }
