@@ -480,6 +480,15 @@ impl ValidatedSystem {
                     ParseError::ExpectedClosingParen => {
                         write!(f, "Expected `)`")
                     },
+                    ParseError::ExpectedExponent => {
+                        write!(f, "Expected exponent")
+                    }
+                    ParseError::ExpectedNumberSomewhere => {
+                        write!(f, "Expected number somewhere")
+                    }
+                    ParseError::ScientificExponentOverflow(overflow_amount) => {
+                        write!(f, "10^{overflow_amount} be wide like yo mama")
+                    }
                 }
             }
         }

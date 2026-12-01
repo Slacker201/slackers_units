@@ -1,7 +1,6 @@
+use crate::data::NumberRepr;
 use num_rational::Ratio;
 use num_traits::ToPrimitive;
-mod number_repr;
-use number_repr::NumberRepr;
 
 pub trait Conversion {
     fn convert(ratio: Ratio<NumberRepr>) -> Self;

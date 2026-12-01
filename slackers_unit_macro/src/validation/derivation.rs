@@ -75,7 +75,7 @@ impl System {
                     let mut map = VariableSizeBitmap::new(quote! {::slackers_units::slk_bitmap});
                     map.set_size(len);
                     for prefix in &unit_def.prefix_groups.allowed_groups {
-                        map.set(*prefix_classes.get(prefix).unwrap());
+                        map.set(*prefix_classes.get(prefix).expect("prefix should exist"));
                     }
                     map
                 })
@@ -86,7 +86,7 @@ impl System {
                     let mut map = VariableSizeBitmap::new(quote! {::slackers_units::slk_bitmap});
                     map.set_size(len);
                     for prefix in &prefix_def.groups.allowed_groups {
-                        map.set(*prefix_classes.get(prefix).unwrap());
+                        map.set(*prefix_classes.get(prefix).expect("prefix should exist"));
                     }
                     map
                 })
@@ -102,7 +102,8 @@ impl System {
             .iter()
             .zip(group_bitmaps)
             .map(|(unit_def, bitmap)| {
-                let (multiplier, vector) = id_to_metadata.get(&unit_def.id).unwrap();
+                let (multiplier, vector) =
+                    id_to_metadata.get(&unit_def.id).expect("id should exist");
                 RuntimeUnitData {
                     name: unit_def.name.clone(),
                     vector: vector.clone(),
@@ -240,6 +241,6 @@ impl Aliases {
             }
         }
 
-        shortest.unwrap()
+        shortest.expect("find_shortest")
     }
 }

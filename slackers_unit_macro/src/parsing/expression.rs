@@ -333,7 +333,6 @@ impl NumberHandler {
         let dec =
             str::from_utf8(ts.consume_while(u8::is_ascii_digit)).expect("Safe by construction");
         let dec_len = dec.trim_end_matches('0').len();
-
         let scale = NumberRepr::from_u8(10)
             .unwrap()
             .pow(u32::try_from(dec_len).unwrap());
