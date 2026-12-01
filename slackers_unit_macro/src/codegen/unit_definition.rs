@@ -441,9 +441,9 @@ impl ValidatedSystem {
 
             fn visit_borrowed_str<E>(self, v: &'_ str) -> Result<Self::Value, E>
             where
-                E: core::error::Error + serde::de::Error,
+                E: core::error::Error + ::slackers_units::serde::de::Error,
             {
-                RuntimeParser::parse(v).map_err(|e| serde::de::Error::custom(e))
+                RuntimeParser::parse(v).map_err(|e| ::slackers_units::serde::de::Error::custom(e))
             }
         }
 
