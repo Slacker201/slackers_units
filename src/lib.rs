@@ -10,3 +10,6 @@ pub use typenum::Integer;
 pub mod conversion;
 pub mod data;
 pub mod parser;
+
+#[cfg(feature = "serde")]
+pub use serde;

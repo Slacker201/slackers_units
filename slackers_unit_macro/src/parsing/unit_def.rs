@@ -111,6 +111,7 @@ impl<T> EqOpt<T> {
             }
             | EqOpt::Atom {
                 multiplier: _,
+                number_mult: _,
                 unit: _,
                 span,
             } => *span,
@@ -130,6 +131,7 @@ impl<T> EqOpt<T> {
             }
             | EqOpt::Atom {
                 multiplier: _,
+                number_mult: _,
                 unit: _,
                 span,
             } => *span = span.join(other).unwrap_or(*span),

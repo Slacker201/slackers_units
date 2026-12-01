@@ -14,6 +14,11 @@ impl ValidatedSystem {
             .iter()
             .map(|runtime| format_ident!("{}", runtime.name))
             .collect();
+        let name_count = names.len();
+        let shortest_alias = self
+            .runtime_unit_data
+            .iter()
+            .map(|runtime| &runtime.shortest_alias);
         let vectors = self
             .runtime_unit_data
             .iter()
@@ -57,6 +62,20 @@ impl ValidatedSystem {
                         )*
                     }
                 }
+                pub const fn get_all() -> &'static [Self; #name_count] {
+                    &[
+                        #(
+                            Self::#names,
+                        )*
+                    ]
+                }
+                pub const fn get_shortest_alias(&self) -> &'static str {
+                    match self {
+                        #(
+                            Self::#names => &#shortest_alias,
+                        )*
+                    }
+                }
             }
         }
     }
@@ -65,8 +84,13 @@ impl ValidatedSystem {
         let names: Box<[_]> = self
             .runtime_prefix_data
             .iter()
-            .map(|runtime| format_ident!("{}", runtime.name))
+            .map(|runtime| &runtime.name)
             .collect();
+        let shortest_alias = self
+            .runtime_prefix_data
+            .iter()
+            .map(|runtime| &runtime.shortest_alias);
+        let name_count = names.len();
         let len = self.prefix_class_count.div_ceil(8);
         let maps = self
             .runtime_prefix_data
@@ -106,6 +130,20 @@ impl ValidatedSystem {
                             )*
                         }
                     }
+                    pub const fn get_all() -> &'static [Self; #name_count] {
+                        &[
+                            #(
+                                Self::#names,
+                            )*
+                        ]
+                    }
+                    pub const fn get_shortest_alias(&self) -> &'static str {
+                        match self {
+                            #(
+                                Self::#names => &#shortest_alias,
+                            )*
+                        }
+                    }
                 }
             }
         };
@@ -138,8 +176,9 @@ impl ValidatedSystem {
     pub fn generate_parser(&self) -> TokenStream {
         let len = self.runtime_unit_data[0].vector.len();
         quote! {
+
             pub struct RuntimeParser;
-            #[derive(Debug)]
+            #[derive(Debug, PartialEq, Clone)]
             pub enum ParseError<'a> {
                 ParseIntFailure(::slackers_units::ParseIntError),
                 I32ParseIntError(core::num::ParseIntError),
@@ -150,16 +189,24 @@ impl ValidatedSystem {
                 ExpectedValue,
                 ExpectedClosingParen,
             }
-            #[derive(Clone, Copy, PartialEq, Eq)]
+            #[derive(Debug, Clone, Copy, PartialEq, Eq)]
             enum Op {
                 Mul,
                 Div,
             }
 
+            struct ExprPiece {
+                number_mult: ::slackers_units::data::RatioRepr,
+                other_multiplier: ::slackers_units::data::RatioRepr,
+                uv: [i32; #len],
+            }
+
             impl RuntimeParser {
                 pub fn parse<'a, U: UnitTrait>(data: &'a str) -> Result<U, ParseError<'a>> {
                     let expected = U::get_vector();
-                    let (multiplier, found_uv) = Self::parse_full_expression(data)?;
+                    let expr_piece = Self::parse_full_expression(data)?;
+                    let found_uv = expr_piece.uv;
+                    let multiplier = expr_piece.number_mult * expr_piece.other_multiplier;
 
                     if expected != found_uv {
                         return Err(ParseError::MismatchedUnitVector {
@@ -168,14 +215,14 @@ impl ValidatedSystem {
                         });
                     }
 
-                    Ok(U::trait_new(::slackers_units::conversion::Conversion::convert(
-                        multiplier,
-                    )))
+                    Ok(U::trait_new(
+                        ::slackers_units::conversion::Conversion::convert(multiplier),
+                    ))
                 }
 
                 fn parse_full_expression<'a>(
                     expr: &'a str,
-                ) -> Result<(::slackers_units::data::RatioRepr, [i32; #len]), ParseError<'a>> {
+                ) -> Result<ExprPiece, ParseError<'a>> {
                     let mut token_stream = ::slackers_units::slk_tokenstream::TokenStream::new(expr.as_bytes());
                     let r = Self::parse_mul(&mut token_stream)?;
 
@@ -191,16 +238,13 @@ impl ValidatedSystem {
                 fn parse_mul<'a>(
                     ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
                 ) -> Result<
-                    (
-                        slackers_units::Ratio<slackers_units::Bint<true, 8, 0, 0>>,
-                        [i32; #len],
-                    ),
+                    ExprPiece,
                     ParseError<'a>,
                 > {
                     ts.skip_while(|c| c.is_ascii_whitespace());
-                    let (mut fm, mut fv) = Self::parse_pow(ts).unwrap();
-
-
+                    let expr_piece = Self::parse_pow(ts).unwrap();
+                    let mut fm = expr_piece.number_mult * expr_piece.other_multiplier;
+                    let mut fv = expr_piece.uv;
 
                     ts.skip_while(|c| c.is_ascii_whitespace());
                     while let Some(op) = ts.consume_if_some(|c| match c {
@@ -208,7 +252,9 @@ impl ValidatedSystem {
                         b'/' => Some(Op::Div),
                         _ => None,
                     }) {
-                        let (multiplier, unit_vector) = Self::parse_pow(ts)?;
+                        let expr_piece = Self::parse_pow(ts)?;
+                        let multiplier = expr_piece.number_mult * expr_piece.other_multiplier;
+                        let unit_vector = expr_piece.uv;
 
                         match op {
                             Op::Mul => {
@@ -223,14 +269,15 @@ impl ValidatedSystem {
                         ts.skip_while(|c| c.is_ascii_whitespace());
                     }
 
-                    Ok((fm, fv))
+                    Ok(ExprPiece { number_mult: ::slackers_units::data::RATIO_REPR_ONE, other_multiplier: fm, uv: fv })
                 }
 
                 fn parse_pow<'a>(
                     ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
-                ) -> Result<(::slackers_units::data::RatioRepr, [i32; #len]), ParseError<'a>> {
+                ) -> Result<ExprPiece, ParseError<'a>> {
                     ::slackers_units::slk_tokenstream::skip_while!(ts, token, token.is_ascii_whitespace());
-                    let (multiplier, mut unit_vector) = Self::parse_atom(ts)?;
+                    let expr = Self::parse_atom(ts)?;
+                    let mut unit_vector = expr.uv;
                     let power = if ts.consume_if(|token| *token == b'^').is_some() {
                         let integer = Self::parse_integer(ts)?;
                         integer
@@ -240,9 +287,9 @@ impl ValidatedSystem {
 
                     unit_vector.iter_mut().for_each(|dim| *dim *= power);
                     let original_multiplier = if power.is_negative() {
-                        multiplier.recip()
+                        expr.other_multiplier.recip()
                     } else {
-                        multiplier
+                        expr.other_multiplier
                     };
 
                     let mut start = ::slackers_units::data::RATIO_REPR_ONE;
@@ -250,12 +297,12 @@ impl ValidatedSystem {
                     for _ in 0..power.abs() {
                         start *= original_multiplier;
                     }
-                    Ok((start, unit_vector))
+                    Ok(ExprPiece { number_mult: slackers_units::data::RATIO_REPR_ONE, other_multiplier: start * expr.number_mult, uv: unit_vector })
                 }
 
                 fn parse_atom<'a>(
                     ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
-                ) -> Result<(::slackers_units::data::RatioRepr, [i32; #len]), ParseError<'a>> {
+                ) -> Result<ExprPiece, ParseError<'a>> {
                     let start = ts.mark();
                     if let Ok(atom) = Self::parse_stand_alone_atom(ts) {
                         Ok(atom)
@@ -272,16 +319,16 @@ impl ValidatedSystem {
                             return Err(ParseError::ExpectedClosingParen);
                         }
 
-                        Ok(atom)
+                        Ok(ExprPiece { number_mult: ::slackers_units::data::RATIO_REPR_ONE, other_multiplier: atom.number_mult * atom.other_multiplier, uv: atom.uv })
                     }
                 }
 
                 fn parse_stand_alone_atom<'a>(
                     ts: &mut ::slackers_units::slk_tokenstream::TokenStream<'a, u8>,
-                ) -> Result<(::slackers_units::data::RatioRepr, [i32; #len]), ParseError<'a>> {
+                ) -> Result<ExprPiece, ParseError<'a>> {
                     ::slackers_units::slk_tokenstream::skip_while!(ts, token, token.is_ascii_whitespace());
                     let mut found_number = false;
-                    let multiplier = match Self::parse_number(ts) {
+                    let number_mult = match Self::parse_number(ts) {
                         Ok(Some(number)) => {
                             found_number = true;
                             number
@@ -290,7 +337,7 @@ impl ValidatedSystem {
                         Err(e) => return Err(e),
                     };
                     let start = ts.mark();
-                    let (mult, vect) = match Self::parse_ident(ts) {
+                    let (prefix_mult, vect) = match Self::parse_ident(ts) {
                         Ok((prefix, unit)) => {
                             let prefix_multiplier = prefix
                                 .map(|prefix| prefix.get_multiplier())
@@ -309,7 +356,7 @@ impl ValidatedSystem {
                         }
                     };
 
-                    Ok((mult * multiplier, vect))
+                    Ok(ExprPiece { number_mult, other_multiplier: prefix_mult, uv: vect })
                 }
 
                 const fn parse_number<'a>(
@@ -504,6 +551,7 @@ impl ValidatedSystem {
                     Err(ParseError::UnknownUnit(ident_slice))
                 }
             }
+
 
         }
     }

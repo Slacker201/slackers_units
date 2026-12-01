@@ -79,22 +79,29 @@ impl EqOpt<Id> {
                 Ok((mult, uv))
             }
             EqOpt::Pow { lhs, pow, span: _ } => {
-                let (old_mult, mut uv) = lhs.flatten_unit_vector(uc)?;
+                let (number_mult, old_mult, mut uv) =
+                    if let Some((number_mult, mult_to_pow)) = lhs.get_num_pow_mult() {
+                        let (_, uv) = lhs.flatten_unit_vector(uc)?;
+                        (number_mult, mult_to_pow, uv)
+                    } else {
+                        let (mult_to_pow, uv) = lhs.flatten_unit_vector(uc)?;
+                        (RatioRepr::ONE, mult_to_pow, uv)
+                    };
                 let mut new_mult = RatioRepr::ONE;
                 uv.iter_mut().for_each(|s| *s *= *pow);
-                if pow.is_negative() {
-                    for _ in 0..pow.abs() {
-                        new_mult /= old_mult;
-                    }
+                let pow_mult = if pow.is_negative() {
+                    old_mult.recip()
                 } else {
-                    for _ in 0..pow.abs() {
-                        new_mult *= old_mult;
-                    }
+                    old_mult
+                };
+                for _ in 0..pow.abs() {
+                    new_mult *= pow_mult;
                 }
-                Ok((old_mult, uv))
+                Ok((new_mult * number_mult, uv))
             }
             EqOpt::Atom {
                 multiplier,
+                number_mult,
                 unit,
                 span: _,
             } => {
@@ -109,8 +116,29 @@ impl EqOpt<Id> {
                         .map(|_| 0i32)
                         .collect(),
                 ));
-                Ok((*multiplier * m2, uv))
+                Ok((*multiplier * m2 * number_mult, uv))
             }
+        }
+    }
+
+    fn get_num_pow_mult(&self) -> Option<(RatioRepr, RatioRepr)> {
+        match self {
+            EqOpt::Multiply {
+                first: _,
+                next: _,
+                span: _,
+            } => None,
+            EqOpt::Pow {
+                lhs: _,
+                pow: _,
+                span: _,
+            } => None,
+            EqOpt::Atom {
+                number_mult,
+                multiplier,
+                unit: _,
+                span: _,
+            } => Some((*number_mult, *multiplier)),
         }
     }
 }

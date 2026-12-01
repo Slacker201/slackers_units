@@ -27,6 +27,7 @@ pedantic = "warn"
 
 [features]
 default = ["converter_8"]
+serde = []
 converter_256 = []
 converter_128 = []
 converter_64 = []

@@ -36,6 +36,7 @@ impl EqOpt<Id> {
             }
             EqOpt::Atom {
                 multiplier: _,
+                number_mult: _,
                 unit: _,
                 span: _,
             } => {}
@@ -62,6 +63,7 @@ impl EqOpt<Id> {
             }
             EqOpt::Atom {
                 multiplier: _,
+                number_mult: _,
                 unit,
                 span: _,
             } => {
@@ -103,6 +105,7 @@ impl EqOpt<Id> {
             }
             EqOpt::Atom {
                 multiplier,
+                number_mult,
                 unit,
                 span: _,
             } => {
@@ -115,7 +118,7 @@ impl EqOpt<Id> {
                 let Some((mult, vec)) = &node.vmult else {
                     return Err(node.id);
                 };
-                Ok((*multiplier * *mult, vec.clone()))
+                Ok((multiplier * mult * number_mult, vec.clone()))
             }
         }
     }
@@ -173,13 +176,15 @@ impl EqOpt<String> {
                 span,
             },
             EqOpt::Atom {
-                multiplier,
+                multiplier: _,
+                number_mult,
                 unit,
                 span,
             } => {
                 let (new_multiplier, unit) = unit_context.parse_suffix(&unit, span)?;
                 EqOpt::Atom {
-                    multiplier: new_multiplier * multiplier,
+                    multiplier: new_multiplier,
+                    number_mult,
                     unit,
                     span,
                 }
@@ -239,7 +244,8 @@ impl EqOpt<String> {
     fn parse_atom(input: syn::parse::ParseStream, allow_num: bool) -> syn::Result<Self> {
         if let Some((multiplier, unit, span)) = Self::parse_atom_part(input, allow_num)? {
             Ok(Self::Atom {
-                multiplier,
+                multiplier: RatioRepr::ONE,
+                number_mult: multiplier,
                 unit,
                 span,
             })

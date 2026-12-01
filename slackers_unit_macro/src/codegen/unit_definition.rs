@@ -149,22 +149,193 @@ impl ValidatedSystem {
 
     pub fn generate_unit_debug(&self) -> TokenStream {
         let constrained = UnitVector::<true>(&self.unit_generic_names);
+        let len = constrained.0.len();
         let ud_names = UnitVector::<false>(&self.unit_generic_names);
-        let ud_names_iter = &self.unit_generic_names;
+
         quote! {
             impl<
                 #constrained
-                B: core::fmt::Debug,
-            > core::fmt::Debug for Unit<#ud_names B> {
+                B: ::slackers_units::conversion::Conversion + core::fmt::Debug + Clone + core::ops::MulAssign
+            > core::fmt::Debug for Unit<
+                #ud_names
+                B
+            > {
                 fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                    let vector = [
-                        #(
-                            #ud_names_iter::to_i32(),
-                        )*
-                    ];
-                    write!(f, "{:?} {vector:?}", self.value)
+                    let units = UnitType::get_all();
+                    let self_vector = <Self as UnitTrait>::get_vector();
+                    let mut solver = Solver {
+                        target: &self_vector,
+                        units,
+                        current_vec: [0; #len],
+                        best_score: u32::MAX,
+                        current_units: [core::mem::MaybeUninit::uninit(); 128],
+                        current_unit_len: 0,
+                    };
+                    solver.find_and_apply_best_fit();
+                    let units =
+                        unsafe { solver.current_units[0..solver.current_unit_len].assume_init_ref() }.to_vec();
+                    let mut new_units = vec![];
+                    for (op, unit) in units {
+                        if let Some((_, pow, _)) = new_units.iter_mut().find(|(_, _, sunit)| *sunit == unit) {
+                            *pow += 1;
+                        } else {
+                            new_units.push((op, 1, unit));
+                        }
+                    }
+                    let mut multiplier = ::slackers_units::data::RATIO_REPR_ONE;
+                    let mut mul = String::new();
+                    let mut div = String::new();
+                    let mut div_count = 0;
+                    let mut mul_count = 0;
+                    for (op, pow, unit) in new_units {
+                        match op {
+                            Op::Mul => {
+                                mul_count += 1;
+                                if !mul.is_empty() {
+                                    mul.push('*');
+                                }
+                                mul.push_str(unit.get_shortest_alias());
+                                multiplier /= unit.get_multiplier();
+                                if pow != 1 {
+                                    mul.push_str(&format!("^{pow}"));
+                                }
+                            }
+                            Op::Div => {
+                                div_count += 1;
+                                if !div.is_empty() {
+                                    div.push('*');
+                                }
+                                div.push_str(unit.get_shortest_alias());
+                                multiplier *= unit.get_multiplier();
+                                if pow != 1 {
+                                    div.push_str(&format!("^{pow}"));
+                                }
+                            }
+                        }
+                    }
+                    let true_str = match (mul.is_empty(), div.is_empty()) {
+                        (true, true) => "".to_string(),
+                        (true, false) => format!("/{div}"),
+                        (false, true) => format!("{mul}"),
+                        (false, false) => {
+                            let mul = if mul_count == 1 {
+                                format!("{mul}")
+                            } else {
+                                format!("({mul})")
+                            };
+                            let div = if div_count == 1 {
+                                format!("{div}")
+                            } else {
+                                format!("({div})")
+                            };
+                            format!("{mul}/{div}")
+                        }
+                    };
+                    let mut value = self.value.clone();
+                    value *= <B as ::slackers_units::conversion::Conversion>::convert(multiplier);
+                    write!(f, "{:?}{true_str}", value)
                 }
             }
+        }
+    }
+
+    pub fn generate_debug_solver(&self) -> TokenStream {
+        let len = self.unit_generic_names.len();
+        quote! {
+
+            #[derive(Debug)]
+            struct Solver<'a> {
+                target: &'a [i32; #len],
+                units: &'a [UnitType],
+                current_vec: [i32; #len],
+                best_score: u32,
+                current_units: [core::mem::MaybeUninit<(Op, UnitType)>; 128],
+                current_unit_len: usize,
+            }
+
+            impl<'a> Solver<'a> {
+                fn find_best_fit(&self) -> Option<(u32, Op, usize)> {
+                    let mut best_score = self.best_score;
+                    let mut best_idx = usize::MAX;
+                    let mut best_op = Op::Mul;
+                    for (idx, unit) in self.units.iter().enumerate() {
+                        for op in [Op::Mul, Op::Div] {
+                            let (dim_count, score) = self.evaluate(op, unit);
+                            let true_score = dim_count + score * 2;
+                            let is_lower = true_score < best_score;
+                            best_score = if is_lower { true_score } else { best_score };
+                            best_idx = if is_lower { idx } else { best_idx};
+                            best_op = if is_lower { op } else {best_op };
+                        }
+                    }
+
+                    if best_idx != usize::MAX {
+                        Some((best_score, best_op, best_idx))
+                    } else {
+                        None
+                    }
+                }
+
+                fn evaluate(&self, op: Op, unit: &UnitType) -> (u32, u32) {
+                    let other_vec = unit.get_vector();
+                    let mut deviation = 0;
+                    match op {
+                        Op::Mul => {
+                            for ((s_dim, other_dim), target_dim) in
+                                self.current_vec.iter().zip(other_vec).zip(self.target)
+                            {
+                                deviation += target_dim.abs_diff(*s_dim + other_dim);
+                            }
+                        }
+                        Op::Div => {
+                            for ((s_dim, other_dim), target_dim) in
+                                self.current_vec.iter().zip(other_vec).zip(self.target)
+                            {
+                                deviation += target_dim.abs_diff(*s_dim - other_dim);
+                            }
+                        }
+                    }
+                    (other_vec.into_iter().fold(0, |fold, b| fold + b.abs()) as u32, deviation)
+                }
+                fn apply_unit(&mut self, op: Op, unit: UnitType) {
+                    if self.current_unit_len >= 128 {
+                        panic!("Unit vector exceeded buffer")
+                    }
+                    self.current_units[self.current_unit_len] = core::mem::MaybeUninit::new((op, unit));
+                    self.current_unit_len += 1;
+                }
+                fn rebuild_current_vector(&mut self) {
+                    let mut new_vector = [0; #len];
+                    for unit in &self.current_units[0..self.current_unit_len] {
+                        let (op, unit) = unsafe { unit.assume_init() };
+
+                        match op {
+                            Op::Mul => new_vector
+                                .iter_mut()
+                                .zip(unit.get_vector())
+                                .for_each(|(a, b)| *a += b),
+                            Op::Div => new_vector
+                                .iter_mut()
+                                .zip(unit.get_vector())
+                                .for_each(|(a, b)| *a -= b),
+                        }
+                    }
+                    self.current_vec = new_vector;
+                }
+                fn find_and_apply_best_fit(&mut self) -> Option<()> {
+                    while let Some((best_score, op, idx)) = self.find_best_fit() {
+                        self.best_score = best_score;
+                        let unit = self.units[idx];
+                        self.apply_unit(op, unit);
+                        self.rebuild_current_vector();
+                        if self.current_vec == *self.target {
+                            break;
+                        }
+                    }
+                    Some(())
+                }
+            }
+
         }
     }
 
@@ -215,6 +386,103 @@ impl ValidatedSystem {
                     T::__inner_new__(value)
                 }
             }
+        }
+    }
+
+    #[cfg(feature = "serde")]
+    pub fn generate_serde(&self) -> TokenStream {
+        let constrained = UnitVector::<true>(&self.unit_generic_names);
+        let ud_names = UnitVector::<false>(&self.unit_generic_names);
+        quote! {
+            impl<
+                #constrained
+                B: ::core::fmt::Debug + ::slackers_units::conversion::Conversion + Clone + ::core::ops::MulAssign,
+            > ::slackers_units::serde::Serialize for Unit<
+                #ud_names
+                B,
+            > {
+            fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+            where
+            S: ::slackers_units::serde::Serializer {
+                let s = format!("{self:?}");
+
+                serializer.serialize_str(&s)
+            }
+        }
+
+        impl<'de,
+                #constrained
+                B: ::core::fmt::Debug + ::slackers_units::conversion::Conversion,
+            > ::slackers_units::serde::Deserialize<'de> for Unit<
+                #ud_names
+                B,
+            > {
+                fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+            where
+                D: ::slackers_units::serde::Deserializer<'de> {
+                    deserializer.deserialize_str(UnitVisitor::<Self>::default())
+                }
+            }
+
+        struct UnitVisitor<U: UnitTrait>(core::marker::PhantomData<U>);
+
+        impl<U: UnitTrait> Default for UnitVisitor<U> {
+            fn default() -> Self {
+                Self(Default::default())
+            }
+        }
+
+        impl<U: UnitTrait> ::slackers_units::serde::de::Visitor<'_> for UnitVisitor<U> {
+            type Value = U;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                writeln!(formatter, "a valid unit")
+            }
+
+            fn visit_borrowed_str<E>(self, v: &'_ str) -> Result<Self::Value, E>
+            where
+                E: core::error::Error + serde::de::Error,
+            {
+                RuntimeParser::parse(v).map_err(|e| serde::de::Error::custom(e))
+            }
+        }
+
+        impl<'a> core::fmt::Display for ParseError<'a> {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                match self {
+                    ParseError::ParseIntFailure(parse_int_error) => {
+                        write!(f, "Failed to parse a bnum integer: {parse_int_error}")
+                    },
+                    ParseError::I32ParseIntError(parse_int_error) => {
+                        write!(f, "Failed to parse a 32 bit integer: {parse_int_error}")
+                    },
+                    ParseError::TrailingBytes(items) => {
+                        match str::from_utf8(items) {
+                            Ok(s) => write!(f, "Found trailing characters: `{s}`"),
+                            Err(_) => write!(f, "Found trailing bytes: {items:?}"),
+                        }
+                    },
+                    ParseError::UnknownUnit(items) => {
+                        match str::from_utf8(items) {
+                            Ok(s) => write!(f, "Unknown unit: `{s}`"),
+                            Err(_) => write!(f, "Unknown Unit: {items:?}"),
+                        }
+                    },
+                    ParseError::UnsupportedPrefix(prefix, unit_type) => {
+                        write!(f, "`{prefix:?}` does not support unit `{unit_type:?}`")
+                    },
+                    ParseError::MismatchedUnitVector { expected, got } => {
+                        write!(f, "Expected a unit vector of {expected:?}, found a unit vector of {got:?}")
+                    },
+                    ParseError::ExpectedValue => {
+                        write!(f, "Expected number or identifier")
+                    },
+                    ParseError::ExpectedClosingParen => {
+                        write!(f, "Expected `)`")
+                    },
+                }
+            }
+        }
         }
     }
 }
