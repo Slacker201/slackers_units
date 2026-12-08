@@ -1,15 +1,13 @@
-use syn::{Error, Ident, LitFloat, LitInt, Token, braced, parse::Parse};
+use slk_tokenstream::TokenStream;
+use syn::{Error, Ident, Token, braced, parse::Parse};
 
-use crate::{
-    data::{
-        RatioRepr,
-        parser_data::{
-            Aliases, PrefixClasses, PrefixDefinition, aliases, mult, multiplier, prefix,
-            prefix_classes,
-        },
-        registries::NameRegistry,
+use crate::data::{
+    RatioRepr,
+    parser_data::{
+        Aliases, EqOpt, PrefixClasses, PrefixDefinition, aliases, mult, multiplier, prefix,
+        prefix_classes,
     },
-    parsing::expression::NumberHandler,
+    registries::NameRegistry,
 };
 
 impl PrefixDefinition {
@@ -82,36 +80,8 @@ impl PrefixDefinition {
 
 impl PrefixDefinition {
     fn parse_number(input: syn::parse::ParseStream) -> syn::Result<RatioRepr> {
-        if input.peek(LitInt) {
-            let first = input.parse::<LitInt>()?;
-
-            if input.peek(Token![/]) && input.peek2(LitInt) {
-                let _ = input.parse::<Token![/]>()?;
-                let second = input.parse::<LitInt>()?;
-
-                if first.suffix().is_empty() && second.suffix().is_empty() {
-                    Ok(first.base10_parse::<RatioRepr>()? / second.base10_parse::<RatioRepr>()?)
-                } else {
-                    Err(Error::new(
-                        first.span().join(second.span()).unwrap_or(first.span()),
-                        "Fractional numbers do not support suffixes",
-                    ))
-                }
-            } else {
-                first.base10_parse()
-            }
-        } else if input.peek(LitFloat) {
-            let litfloat = input.parse::<LitFloat>()?;
-            if litfloat.suffix().is_empty() {
-                NumberHandler::handle_litfloat(&litfloat)
-            } else {
-                Err(Error::new(
-                    litfloat.span(),
-                    "Prefix multipliers must be dimensionless",
-                ))
-            }
-        } else {
-            Err(Error::new(input.span(), "Expected number or fraction"))
-        }
+        let backer = input.to_string().into_bytes();
+        let mut ts = TokenStream::new(&backer);
+        EqOpt::<String>::parse_number(input, &mut ts, true, input.span())
     }
 }

@@ -35,7 +35,9 @@ impl<const ALLOW_NUMBER: bool> Parse for ParsedUnit<ALLOW_NUMBER> {
         };
 
         let true_uc = uc.to_self();
-        let expr = EqOpt::parse_mul(input, ALLOW_NUMBER)?;
+        let backer: Vec<u8> = input.to_string().into_bytes();
+        let mut ts = slk_tokenstream::TokenStream::new(&backer);
+        let expr = EqOpt::parse_mul(input, &mut ts, ALLOW_NUMBER, input.span())?;
         let resolved_expr = expr.resolve_suffixes(true_uc)?;
         let (multiplier, unit_vector) = resolved_expr.flatten_unit_vector(&uc)?;
 
@@ -79,14 +81,7 @@ impl EqOpt<Id> {
                 Ok((mult, uv))
             }
             EqOpt::Pow { lhs, pow, span: _ } => {
-                let (number_mult, old_mult, mut uv) =
-                    if let Some((number_mult, mult_to_pow)) = lhs.get_num_pow_mult() {
-                        let (value, uv) = lhs.flatten_unit_vector(uc)?;
-                        (number_mult, mult_to_pow * value, uv)
-                    } else {
-                        let (mult_to_pow, uv) = lhs.flatten_unit_vector(uc)?;
-                        (RatioRepr::ONE, mult_to_pow, uv)
-                    };
+                let (old_mult, mut uv) = lhs.flatten_unit_vector(uc)?;
                 let mut new_mult = RatioRepr::ONE;
                 let pow_mult = if pow.is_negative() {
                     old_mult.recip()
@@ -97,11 +92,10 @@ impl EqOpt<Id> {
                 for _ in 0..pow.abs() {
                     new_mult *= pow_mult;
                 }
-                Ok((new_mult * number_mult, uv))
+                Ok((new_mult, uv))
             }
             EqOpt::Atom {
                 multiplier,
-                number_mult,
                 unit,
                 span: _,
             } => {
@@ -116,29 +110,8 @@ impl EqOpt<Id> {
                         .map(|_| 0i32)
                         .collect(),
                 ));
-                Ok((*multiplier * m2 * number_mult, uv))
+                Ok((*multiplier * m2, uv))
             }
-        }
-    }
-
-    fn get_num_pow_mult(&self) -> Option<(RatioRepr, RatioRepr)> {
-        match self {
-            EqOpt::Multiply {
-                first: _,
-                next: _,
-                span: _,
-            }
-            | EqOpt::Pow {
-                lhs: _,
-                pow: _,
-                span: _,
-            } => None,
-            EqOpt::Atom {
-                number_mult,
-                multiplier,
-                unit: _,
-                span: _,
-            } => Some((*number_mult, *multiplier)),
         }
     }
 }
@@ -203,7 +176,6 @@ impl ToTokens for UnitVectorWrapper<'_> {
                 std::cmp::Ordering::Greater => format_ident!("P{}", v.cast_unsigned()),
             })
             .collect();
-        eprintln!("Emitting unit vector of {:?}", self.0);
 
         tokens.extend(quote! {
             #(

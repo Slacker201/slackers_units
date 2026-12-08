@@ -111,30 +111,9 @@ impl<T> EqOpt<T> {
             }
             | EqOpt::Atom {
                 multiplier: _,
-                number_mult: _,
                 unit: _,
                 span,
             } => *span,
-        }
-    }
-    pub fn merge_span(&mut self, other: Span) {
-        match self {
-            EqOpt::Multiply {
-                first: _,
-                next: _,
-                span,
-            }
-            | EqOpt::Pow {
-                lhs: _,
-                pow: _,
-                span,
-            }
-            | EqOpt::Atom {
-                multiplier: _,
-                number_mult: _,
-                unit: _,
-                span,
-            } => *span = span.join(other).unwrap_or(*span),
         }
     }
 }

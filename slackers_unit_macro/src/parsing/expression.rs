@@ -1,10 +1,12 @@
 use std::collections::HashMap;
 
 use num_rational::Ratio;
-use num_traits::{ConstZero, FromPrimitive};
 use proc_macro2::Span;
 use slk_tokenstream::TokenStream;
-use syn::{Error, Ident, LitFloat, LitInt, Token, parenthesized, parse::Parse};
+use syn::{
+    Error, Ident, LitFloat, LitInt, Token, parenthesized,
+    parse::{Parse, ParseStream},
+};
 
 use crate::{
     data::{
@@ -36,7 +38,6 @@ impl EqOpt<Id> {
             }
             EqOpt::Atom {
                 multiplier: _,
-                number_mult: _,
                 unit: _,
                 span: _,
             } => {}
@@ -63,7 +64,6 @@ impl EqOpt<Id> {
             }
             EqOpt::Atom {
                 multiplier: _,
-                number_mult: _,
                 unit,
                 span: _,
             } => {
@@ -109,7 +109,6 @@ impl EqOpt<Id> {
             }
             EqOpt::Atom {
                 multiplier,
-                number_mult,
                 unit,
                 span: _,
             } => {
@@ -122,7 +121,7 @@ impl EqOpt<Id> {
                 let Some((mult, vec)) = &node.vmult else {
                     return Err(node.id);
                 };
-                Ok((multiplier * mult * number_mult, vec.clone()))
+                Ok((multiplier * mult, vec.clone()))
             }
         }
     }
@@ -154,7 +153,10 @@ impl Parse for EqualityExpression<String> {
         };
         let _ = input.parse::<Token![=]>()?;
 
-        let expr = EqOpt::parse_mul(input, true)?;
+        let backer: Vec<u8> = input.to_string().into_bytes();
+        let mut ts = TokenStream::new(&backer);
+
+        let expr = EqOpt::parse_mul(input, &mut ts, true, input.span())?;
         let end_span = input.parse::<Token![,]>()?.span;
         Ok(Self {
             inner: expr,
@@ -181,14 +183,12 @@ impl EqOpt<String> {
             },
             EqOpt::Atom {
                 multiplier: _,
-                number_mult,
                 unit,
                 span,
             } => {
                 let (new_multiplier, unit) = unit_context.parse_suffix(&unit, span)?;
                 EqOpt::Atom {
                     multiplier: new_multiplier,
-                    number_mult,
                     unit,
                     span,
                 }
@@ -198,190 +198,328 @@ impl EqOpt<String> {
     }
 }
 
+const TEN: NumberRepr = const {
+    let mut v = [0; size_of::<NumberRepr>()];
+    v[size_of::<NumberRepr>() - 1] = 10;
+    NumberRepr::from_be_bytes(v)
+};
+
 impl EqOpt<String> {
-    pub fn parse_mul(input: syn::parse::ParseStream, allow_num: bool) -> syn::Result<Self> {
-        /*
-            number = decimal | integer | fraction
-            suffixed_num = number ident
+    pub fn parse_mul(
+        input: ParseStream,
+        ts: &mut TokenStream<'_, u8>,
+        allow_num: bool,
+        start_span: Span,
+    ) -> syn::Result<Self> {
+        ts.skip_if(u8::is_ascii_whitespace);
+        let first = Self::parse_pow(input, ts, allow_num, start_span)?;
 
-            atom = number | suffixed_num | ident | '(' mul ')'
-
-            mul = pow (op pow)*
-            pow = atom ('^' integer)?
-
-        */
-
-        let first = Self::parse_pow(input, allow_num)?;
-        let start_span = first.span();
         let mut next = vec![];
-        let mut end_span = start_span;
-        while let Ok(op) = Self::parse_op(input) {
-            let n = Self::parse_pow(input, allow_num)?;
-            end_span = n.span();
+        let mut last_span = first.span();
+
+        while let Some(op) = Self::parse_op(input, ts) {
+            ts.skip_while(u8::is_ascii_whitespace);
+            let n = Self::parse_pow(input, ts, allow_num, start_span)?;
+            last_span = last_span.join(n.span()).unwrap_or(last_span);
             next.push((op, n));
+            ts.skip_while(u8::is_ascii_whitespace);
         }
 
         Ok(Self::Multiply {
-            first: Box::new(first),
             next: next.into_boxed_slice(),
-            span: start_span.join(end_span).unwrap_or(start_span),
+            span: first.span().join(last_span).unwrap_or(first.span()),
+            first: Box::new(first),
         })
     }
 
-    fn parse_pow(input: syn::parse::ParseStream, allow_num: bool) -> syn::Result<Self> {
-        let atom = Self::parse_atom(input, allow_num)?;
-        let (pow, span) = if input.parse::<Token![^]>().is_ok() {
-            let litint = input.parse::<LitInt>()?;
-            let span = atom.span().join(litint.span()).unwrap_or(atom.span());
-            let p = litint.base10_parse::<i32>()?;
-            (p, span)
-        } else {
-            (1, atom.span())
+    fn parse_pow(
+        input: ParseStream,
+        ts: &mut TokenStream<'_, u8>,
+        allow_num: bool,
+        start_span: Span,
+    ) -> syn::Result<Self> {
+        ts.skip_while(u8::is_ascii_whitespace);
+        let Ok(atom) = Self::parse_atom(input, ts, allow_num, start_span) else {
+            return Err(Error::new(
+                start_span,
+                "Expected Number, Identifier, or '('",
+            ));
         };
+        ts.skip_while(u8::is_ascii_whitespace);
+
+        if ts.consume_if(|c| *c == b'^').is_some() {
+            let _ = input.parse::<Token![^]>()?;
+            let _ = input.parse::<LitInt>()?;
+            let is_negative = ts.consume_if(|c| *c == b'-').is_some();
+            ts.skip_while(u8::is_ascii_whitespace);
+            let ascii_digit = ts.consume_while(u8::is_ascii_digit);
+            let s = unsafe { str::from_utf8_unchecked(ascii_digit) };
+            let mut pow = s
+                .parse::<i32>()
+                .map_err(|e| syn::Error::new(start_span, e))?;
+
+            if is_negative {
+                pow = -pow;
+            }
+
+            return Ok(Self::Pow {
+                lhs: Box::new(atom),
+                pow,
+                span: start_span,
+            });
+        }
 
         Ok(Self::Pow {
             lhs: Box::new(atom),
-            pow,
-            span,
+            pow: 1,
+            span: start_span,
         })
     }
 
-    fn parse_atom(input: syn::parse::ParseStream, allow_num: bool) -> syn::Result<Self> {
-        if let Some((multiplier, unit, span)) = Self::parse_atom_part(input, allow_num)? {
+    fn parse_atom(
+        input: ParseStream,
+        ts: &mut TokenStream<'_, u8>,
+        allow_num: bool,
+        start_span: Span,
+    ) -> syn::Result<Self> {
+        ts.skip_while(u8::is_ascii_whitespace);
+
+        if let Ok(num) = Self::parse_number(input, ts, allow_num, start_span) {
+            if let Ok(ident) = Self::parse_ident(input, ts, start_span) {
+                Ok(Self::Atom {
+                    multiplier: num,
+                    unit: ident,
+                    span: start_span,
+                })
+            } else {
+                Ok(Self::Atom {
+                    multiplier: num,
+                    unit: String::new(),
+                    span: start_span,
+                })
+            }
+        } else if let Ok(ident) = Self::parse_ident(input, ts, start_span) {
             Ok(Self::Atom {
                 multiplier: RatioRepr::ONE,
-                number_mult: multiplier,
-                unit,
-                span,
+                unit: ident,
+                span: start_span,
             })
         } else {
-            let paren;
-            let end_span = parenthesized!(paren in input).span.close();
-            let mut s = Self::parse_mul(&paren, allow_num)?;
-            s.merge_span(end_span);
-            Ok(s)
+            let parened;
+            parenthesized!(parened in input);
+            let _ = ts.consume_if(|c| *c == b'(').ok_or(Error::new(
+                start_span,
+                "Expected '(', Number, or Identifier",
+            ))?;
+            let atom = Self::parse_atom(&parened, ts, allow_num, start_span)?;
+            let _ = ts
+                .consume_if(|c| *c == b')')
+                .ok_or(Error::new(start_span, "Expected ')'"))?;
+            Ok(atom)
         }
     }
 
-    fn parse_atom_part(
-        input: syn::parse::ParseStream,
+    fn parse_op(input: ParseStream, ts: &mut TokenStream<'_, u8>) -> Option<Op> {
+        ts.skip_while(u8::is_ascii_whitespace);
+        ts.consume_if_some(|v| match *v {
+            b'*' => {
+                let _ = input.parse::<Token![*]>();
+                Some(Op::Mul)
+            }
+            b'/' => {
+                let _ = input.parse::<Token![/]>();
+                Some(Op::Div)
+            }
+            _ => None,
+        })
+    }
+
+    pub fn parse_number(
+        input: ParseStream,
+        ts: &mut TokenStream<'_, u8>,
         allow_num: bool,
-    ) -> syn::Result<Option<(RatioRepr, String, Span)>> {
-        if input.peek(LitInt) {
-            let first = input.parse::<LitInt>()?;
-            if !allow_num {
-                return Err(Error::new(
-                    first.span(),
-                    format!("Expected identifier, found {first}"),
-                ));
-            }
-            if first.suffix().is_empty() && input.peek(Token![/]) && input.peek2(LitInt) {
-                let _ = input.parse::<Token![/]>()?;
-                let denom = input.parse::<LitInt>()?;
-                let numer = first.base10_parse::<RatioRepr>()?;
-                let true_denom = denom.base10_parse::<RatioRepr>()?;
-                Ok(Some((
-                    numer / true_denom,
-                    denom.suffix().to_string(),
-                    first.span().join(denom.span()).unwrap_or(first.span()),
-                )))
-            } else {
-                Ok(Some((
-                    first.base10_parse()?,
-                    first.suffix().to_string(),
-                    first.span(),
-                )))
-            }
-        } else if input.peek(LitFloat) {
-            let first = input.parse::<LitFloat>()?;
-            if !allow_num {
-                return Err(Error::new(
-                    first.span(),
-                    format!("Expected identifier, found {first}"),
-                ));
-            }
-            Ok(Some((
-                NumberHandler::handle_litfloat(&first)?,
-                first.suffix().to_string(),
-                first.span(),
-            )))
-        } else if input.peek(Ident) {
-            let ident = input.parse::<Ident>()?;
-            Ok(Some((RatioRepr::ONE, ident.to_string(), ident.span())))
-        } else {
-            Ok(None)
+        start_span: Span,
+    ) -> syn::Result<RatioRepr> {
+        if !allow_num {
+            return Err(Error::new(start_span, "Expected Identifier"));
         }
+        let start = ts.mark();
+        if let Some(float) = Self::parse_float(ts) {
+            let _ = input.parse::<LitFloat>()?;
+            return Ok(float);
+        }
+        ts.reset(start);
+        if let Some(fraction) = Self::parse_fraction(ts) {
+            let _ = input.parse::<LitInt>()?;
+            let _ = input.parse::<Token![/]>()?;
+            let _ = input.parse::<LitInt>()?;
+            return Ok(fraction);
+        }
+        ts.reset(start);
+        if let Some(fraction) = Self::parse_integer(ts) {
+            let _ = input.parse::<LitInt>()?;
+            return Ok(fraction);
+        }
+        ts.reset(start);
+
+        Err(Error::new(start_span, "Expected Number"))
     }
 
-    fn parse_op(input: syn::parse::ParseStream) -> syn::Result<Op> {
-        if input.peek(Token![*]) {
-            input.parse::<Token![*]>()?;
-            Ok(Op::Mul)
-        } else if input.peek(Token![/]) {
-            input.parse::<Token![/]>()?;
-            Ok(Op::Div)
-        } else {
-            Err(Error::new(input.span(), "Expected `*` or `/`"))
+    fn parse_float(ts: &mut TokenStream<'_, u8>) -> Option<RatioRepr> {
+        let start = ts.mark();
+        if let Some(sci_not) = Self::parse_scientific_notation(ts) {
+            return Some(sci_not);
         }
-    }
-}
-
-pub struct NumberHandler;
-
-impl NumberHandler {
-    pub fn handle_litfloat(litfloat: &LitFloat) -> syn::Result<RatioRepr> {
-        let (number_portion, sci_not_mult) = Self::split_number_and_sci_float(litfloat)?;
-        let mut ts = TokenStream::new(number_portion);
-        let int =
-            str::from_utf8(ts.consume_while(u8::is_ascii_digit)).expect("Safe by construction");
-        let _ = ts.consume_if(|c| *c == b'.');
-        let dec =
-            str::from_utf8(ts.consume_while(u8::is_ascii_digit)).expect("Safe by construction");
-        let dec_len = dec.trim_end_matches('0').len();
-        let scale = NumberRepr::from_u8(10)
-            .unwrap()
-            .pow(u32::try_from(dec_len).unwrap());
-        let int: NumberRepr = int.parse().map_err(|e| Error::new(litfloat.span(), e))?;
-        let dec = if dec.is_empty() {
-            NumberRepr::ZERO
-        } else {
-            dec.parse().map_err(|e| Error::new(litfloat.span(), e))?
-        };
-
-        let numer = int * scale + dec;
-
-        let mut d = RatioRepr::new_raw(numer, scale);
-
-        if let Some(sci_not) = sci_not_mult {
-            let mut ratio = Ratio::from_integer(
-                NumberRepr::from_u8(10)
-                    .unwrap()
-                    .pow(sci_not.abs().cast_unsigned()),
-            );
-            if sci_not.is_negative() {
-                ratio = ratio.recip();
-            }
-            d *= ratio;
-        }
-        Ok(d)
-    }
-
-    fn split_number_and_sci_float(litfloat: &LitFloat) -> syn::Result<(&[u8], Option<i32>)> {
-        if !litfloat.base10_digits().contains('e') {
-            return Ok((litfloat.base10_digits().as_bytes(), None));
-        }
-        let mut ts = TokenStream::new(litfloat.base10_digits().as_bytes());
-        let number_portion = ts.consume_while(|c| c.is_ascii_digit() || *c == b'.');
-        let _ = ts.consume_if(|c| *c == b'e');
+        ts.reset(start);
+        ts.skip_while(u8::is_ascii_whitespace);
         let is_negative = ts.consume_if(|c| *c == b'-').is_some();
-        let mut exponent = str::from_utf8(ts.consume_while(u8::is_ascii_digit))
-            .expect("Safe by construction")
-            .parse::<i32>()
-            .map_err(|err| Error::new(litfloat.span(), err))?;
+        ts.skip_while(u8::is_ascii_whitespace);
+        let mut integer_portion = ts.consume_while(u8::is_ascii_digit);
+        let _ = ts.expect(|c| *c == b'.', start)?;
+        let mut decimal_portion = ts.consume_while(u8::is_ascii_digit);
 
-        if is_negative {
-            exponent = -exponent;
+        match (integer_portion.is_empty(), decimal_portion.is_empty()) {
+            (true, true) => {
+                ts.reset(start);
+                return None;
+            }
+            (true, false) => {
+                integer_portion = b"0";
+            }
+            (false, true) => {
+                decimal_portion = b"0";
+            }
+            (false, false) => {}
         }
-        Ok((number_portion, Some(exponent)))
+
+        let integer_str = unsafe { str::from_utf8_unchecked(integer_portion) };
+        let decimal_str = unsafe { str::from_utf8_unchecked(decimal_portion) };
+
+        let integer_value = integer_str
+            .parse::<NumberRepr>()
+            .inspect_err(|_| {
+                ts.reset(start);
+            })
+            .ok()?;
+        let decimal_value = decimal_str
+            .parse::<NumberRepr>()
+            .inspect_err(|_| {
+                ts.reset(start);
+            })
+            .ok()?;
+
+        let decimal_len = u32::try_from(decimal_str.trim_end_matches('0').len()).expect("hey bud thats a long af decimal");
+
+        let denom = TEN.pow(decimal_len);
+
+        let numer = {
+            let value = integer_value * denom + decimal_value;
+            if is_negative { -value } else { value }
+        };
+        Some(RatioRepr::new_raw(numer, denom))
+    }
+
+    fn parse_integer(ts: &mut TokenStream<'_, u8>) -> Option<RatioRepr> {
+        let start = ts.mark();
+        ts.skip_while(u8::is_ascii_whitespace);
+        let is_negative = ts.consume_if(|c| *c == b'-').is_some();
+        ts.skip_while(u8::is_ascii_whitespace);
+        let integer_portion = ts.consume_while(u8::is_ascii_digit);
+        if integer_portion.is_empty() {
+            None
+        } else {
+            let integer_str = unsafe { str::from_utf8_unchecked(integer_portion) };
+            let integer = integer_str
+                .parse::<NumberRepr>()
+                .inspect_err(|_| {
+                    ts.reset(start);
+                })
+                .ok()?;
+
+            let integer = if is_negative { -integer } else { integer };
+            Some(RatioRepr::from_integer(integer))
+        }
+    }
+
+    fn parse_scientific_notation(ts: &mut TokenStream<'_, u8>) -> Option<RatioRepr> {
+        let start = ts.mark();
+        let integer = Self::parse_integer(ts)?;
+        let _ = ts.expect(|c| *c == b'e', start)?;
+        let is_negative = ts.consume_if(|c| *c == b'-').is_some();
+        let number = ts.consume_while(u8::is_ascii_digit);
+
+        if number.is_empty() {
+            None
+        } else {
+            let s = unsafe { str::from_utf8_unchecked(number) };
+            let number = s
+                .parse::<u32>()
+                .inspect_err(|_| {
+                    ts.reset(start);
+                })
+                .ok()?;
+
+            let mult = RatioRepr::from_integer(TEN.pow(number));
+
+            let mult = if is_negative { mult.recip() } else { mult };
+
+            Some(integer * mult)
+        }
+    }
+
+    fn parse_fraction(ts: &mut TokenStream<'_, u8>) -> Option<RatioRepr> {
+        let start = ts.mark();
+        ts.skip_while(u8::is_ascii_whitespace);
+        let is_negative = ts.consume_if(|c| *c == b'-').is_some();
+        ts.skip_while(u8::is_ascii_whitespace);
+        let numer_portion = ts.consume_while(u8::is_ascii_digit);
+        ts.skip_while(u8::is_ascii_whitespace);
+        let _ = ts.expect(|c| *c == b'/', start)?;
+        ts.skip_while(u8::is_ascii_whitespace);
+        let denom_portion = ts.consume_while(u8::is_ascii_digit);
+
+        if numer_portion.is_empty() || denom_portion.is_empty() {
+            ts.reset(start);
+            None
+        } else {
+            let numer_str = unsafe { str::from_utf8_unchecked(numer_portion) };
+            let denom_str = unsafe { str::from_utf8_unchecked(denom_portion) };
+
+            let numer = numer_str
+                .parse::<NumberRepr>()
+                .inspect_err(|_| {
+                    ts.reset(start);
+                })
+                .ok()?;
+            let denom = denom_str
+                .parse::<NumberRepr>()
+                .inspect_err(|_| {
+                    ts.reset(start);
+                })
+                .ok()?;
+
+            if is_negative {
+                Some(-Ratio::new(numer, denom))
+            } else {
+                Some(Ratio::new(numer, denom))
+            }
+        }
+    }
+
+    fn parse_ident(
+        input: ParseStream,
+        ts: &mut TokenStream<'_, u8>,
+        start_span: Span,
+    ) -> syn::Result<String> {
+        let start = ts.mark();
+        ts.skip_while(u8::is_ascii_whitespace);
+        let ident = ts.consume_while(|c| c.is_ascii_alphabetic() || *c == b'_');
+
+        if ident.is_empty() {
+            ts.reset(start);
+            return Err(Error::new(start_span, "Expected Identifier"));
+        }
+        let _ = input.parse::<Ident>();
+        Ok(unsafe { str::from_utf8_unchecked(ident) }.to_string())
     }
 }
