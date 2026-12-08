@@ -81,19 +81,19 @@ impl EqOpt<Id> {
             EqOpt::Pow { lhs, pow, span: _ } => {
                 let (number_mult, old_mult, mut uv) =
                     if let Some((number_mult, mult_to_pow)) = lhs.get_num_pow_mult() {
-                        let (_, uv) = lhs.flatten_unit_vector(uc)?;
-                        (number_mult, mult_to_pow, uv)
+                        let (value, uv) = lhs.flatten_unit_vector(uc)?;
+                        (number_mult, mult_to_pow * value, uv)
                     } else {
                         let (mult_to_pow, uv) = lhs.flatten_unit_vector(uc)?;
                         (RatioRepr::ONE, mult_to_pow, uv)
                     };
                 let mut new_mult = RatioRepr::ONE;
-                uv.iter_mut().for_each(|s| *s *= *pow);
                 let pow_mult = if pow.is_negative() {
                     old_mult.recip()
                 } else {
                     old_mult
                 };
+                uv.iter_mut().for_each(|v| *v *= pow);
                 for _ in 0..pow.abs() {
                     new_mult *= pow_mult;
                 }
@@ -203,6 +203,7 @@ impl ToTokens for UnitVectorWrapper<'_> {
                 std::cmp::Ordering::Greater => format_ident!("P{}", v.cast_unsigned()),
             })
             .collect();
+        eprintln!("Emitting unit vector of {:?}", self.0);
 
         tokens.extend(quote! {
             #(
