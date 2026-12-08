@@ -95,6 +95,10 @@ impl EqOpt<Id> {
                 let (o_mult, mut o_vec) = lhs.try_get_vmult(nodes)?;
                 let mut mult = RatioRepr::ONE;
                 if pow.is_negative() {
+                    o_vec.iter_mut().for_each(|v| *v /= pow.abs());
+                    for _ in 0..pow.abs() {
+                        mult /= o_mult;
+                    }
                 } else {
                     o_vec.iter_mut().for_each(|v| *v *= pow);
                     for _ in 0..pow.abs() {
@@ -229,7 +233,8 @@ impl EqOpt<String> {
         let (pow, span) = if input.parse::<Token![^]>().is_ok() {
             let litint = input.parse::<LitInt>()?;
             let span = atom.span().join(litint.span()).unwrap_or(atom.span());
-            (litint.base10_parse::<i32>()?, span)
+            let p = litint.base10_parse::<i32>()?;
+            (p, span)
         } else {
             (1, atom.span())
         };

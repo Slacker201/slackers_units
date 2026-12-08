@@ -114,8 +114,7 @@ impl<'a> GraphNode<'a> {
             edges: ud
                 .equality
                 .as_ref()
-                .map(EqualityExpression::get_children)
-                .unwrap_or_default(),
+                .map_or_default(EqualityExpression::get_children),
             eq: ud.equality.as_ref(),
             span: ud.span,
         }

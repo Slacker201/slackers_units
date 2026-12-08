@@ -176,10 +176,21 @@ impl ValidatedSystem {
                         unsafe { solver.current_units[0..solver.current_unit_len].assume_init_ref() }.to_vec();
                     let mut new_units = vec![];
                     for (op, unit) in units {
-                        if let Some((_, pow, _)) = new_units.iter_mut().find(|(_, _, sunit)| *sunit == unit) {
-                            *pow += 1;
-                        } else {
-                            new_units.push((op, 1, unit));
+                        match op {
+                            Op::Mul => {
+                                if let Some((_, pow, _)) = new_units.iter_mut().find(|(_, _, sunit)| *sunit == unit) {
+                                    *pow += 1;
+                                } else {
+                                    new_units.push((op, 1, unit));
+                                }
+                            },
+                            Op::Div => {
+                                if let Some((_, pow, _)) = new_units.iter_mut().find(|(_, _, sunit)| *sunit == unit) {
+                                    *pow -= 1;
+                                } else {
+                                    new_units.push((op, -1, unit));
+                                }
+                            }
                         }
                     }
                     let mut multiplier = ::slackers_units::data::RATIO_REPR_ONE;
