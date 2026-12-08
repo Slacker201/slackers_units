@@ -9,9 +9,7 @@ use quote::{ToTokens, format_ident, quote};
 use syn::{Ident, LitByteStr, parse::Parse};
 
 use crate::data::{
-    Id, RatioRepr,
-    parser_data::{EqOpt, Op},
-    unit_context::UnitContext,
+    Id, RatioRepr, parser_data::{EqOpt, Op}, unit_context::UnitContext,
 };
 static CACHE: LazyLock<DashMap<u64, Arc<UnitContext>>> = LazyLock::new(DashMap::new);
 
@@ -38,8 +36,10 @@ impl<const ALLOW_NUMBER: bool> Parse for ParsedUnit<ALLOW_NUMBER> {
         let backer: Vec<u8> = input.to_string().into_bytes();
         let mut ts = slk_tokenstream::TokenStream::new(&backer);
         let expr = EqOpt::parse_mul(input, &mut ts, ALLOW_NUMBER, input.span())?;
+
         let resolved_expr = expr.resolve_suffixes(true_uc)?;
         let (multiplier, unit_vector) = resolved_expr.flatten_unit_vector(&uc)?;
+
 
         Ok(Self {
             path: uc.path.clone(),

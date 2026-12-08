@@ -113,7 +113,7 @@ impl EqOpt<Id> {
                 span: _,
             } => {
                 let Some(node) = nodes.get(unit) else {
-                    let (_, node) = nodes.iter().find(|(_, node)| node.vmult.is_some()).unwrap();
+                    let (_id, node) = nodes.iter().find(|(_, node)| node.vmult.is_some()).unwrap();
                     let vector = node.vmult.clone().unwrap().1.clone();
                     let v = (Ratio::ONE, vector);
                     return Ok(v);
@@ -182,13 +182,13 @@ impl EqOpt<String> {
                 span,
             },
             EqOpt::Atom {
-                multiplier: _,
+                multiplier,
                 unit,
                 span,
             } => {
                 let (new_multiplier, unit) = unit_context.parse_suffix(&unit, span)?;
                 EqOpt::Atom {
-                    multiplier: new_multiplier,
+                    multiplier: new_multiplier * multiplier,
                     unit,
                     span,
                 }
@@ -285,18 +285,25 @@ impl EqOpt<String> {
         ts.skip_while(u8::is_ascii_whitespace);
 
         if let Ok(num) = Self::parse_number(input, ts, allow_num, start_span) {
-            if let Ok(ident) = Self::parse_ident(input, ts, start_span) {
-                Ok(Self::Atom {
-                    multiplier: num,
-                    unit: ident,
-                    span: start_span,
-                })
-            } else {
-                Ok(Self::Atom {
+            let self_ident = Self::Atom {
                     multiplier: num,
                     unit: String::new(),
                     span: start_span,
-                })
+                };
+            let start = ts.mark();
+            if Self::parse_ident(&input.fork(), ts, start_span).is_ok() {
+                ts.reset(start);
+                let mult = Self::parse_mul(input, ts, allow_num, start_span)?;
+                Ok(
+                    Self::Multiply { first: Box::new(self_ident), next: Box::from([
+                        (
+                            Op::Mul,
+                            mult,
+                        )
+                    ]), span: start_span }
+                )
+            } else {
+                Ok(self_ident)
             }
         } else if let Ok(ident) = Self::parse_ident(input, ts, start_span) {
             Ok(Self::Atom {
@@ -356,9 +363,9 @@ impl EqOpt<String> {
             return Ok(fraction);
         }
         ts.reset(start);
-        if let Some(fraction) = Self::parse_integer(ts) {
+        if let Some(integer) = Self::parse_integer(ts) {
             let _ = input.parse::<LitInt>()?;
-            return Ok(fraction);
+            return Ok(integer);
         }
         ts.reset(start);
 
