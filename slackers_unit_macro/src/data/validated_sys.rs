@@ -46,5 +46,6 @@ pub struct RuntimePrefixData {
     pub name: Ident,
     pub shortest_alias: String,
     pub multiplier: RatioRepr,
+    pub should_print: bool,
     pub grouping_bitmap: VariableSizeBitmap,
 }

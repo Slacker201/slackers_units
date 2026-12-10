@@ -27,10 +27,12 @@ pub(crate) struct PrefixDefinition {
     pub id: Id,
     pub multiplier: RatioRepr,
     pub aliases: Aliases,
+    pub should_print: bool,
     pub groups: PrefixClasses,
 }
 
 syn::custom_keyword!(prefix);
+syn::custom_keyword!(dont_print);
 syn::custom_keyword!(multiplier);
 syn::custom_keyword!(mult);
 

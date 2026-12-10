@@ -169,6 +169,9 @@ impl ValidatedSystem {
                                 prefixes.sort_by_key(|prefix| prefix.get_multiplier());
                                 let mut shortest_prefix = None;
                                 for prefix in prefixes {
+                                    if !prefix.should_print() {
+                                        continue;
+                                    }
                                     if unit.get_map().contains(prefix.get_map()) {
                                         let v = value.clone()
                                             * <B as ::slackers_units::conversion::Conversion>::convert(pow_number(prefix.get_multiplier().recip(), *pow));
@@ -199,6 +202,9 @@ impl ValidatedSystem {
                                 prefixes.sort_by_key(|prefix| prefix.get_multiplier());
                                 let mut shortest_prefix = None;
                                 for prefix in prefixes {
+                                    if !prefix.should_print() {
+                                        continue;
+                                    }
                                     if unit.get_map().contains(prefix.get_map()) {
                                         let v = value.clone()
                                             * <B as ::slackers_units::conversion::Conversion>::convert(pow_number(prefix.get_multiplier(), *pow));
@@ -350,7 +356,7 @@ impl ValidatedSystem {
                                 }
                             },
                             const {
-                                if let Ok(v) = ::slackers_units::data::NumberRepr::from_str_radix("10", 10) {
+                                if let Ok(v) = ::slackers_units::data::NumberRepr::from_str_radix("1", 10) {
                                     v
                                 } else {
                                     panic!("Overflow")

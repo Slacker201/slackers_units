@@ -125,6 +125,7 @@ impl System {
                 name: prefix_def.name.clone(),
                 shortest_alias: prefix_def.aliases.find_shortest(),
                 multiplier: prefix_def.multiplier,
+                should_print: prefix_def.should_print,
                 grouping_bitmap: group_bitmap.clone(),
             })
             .collect()

@@ -4,8 +4,8 @@ use syn::{Error, Ident, Token, braced, parse::Parse};
 use crate::data::{
     RatioRepr,
     parser_data::{
-        Aliases, EqOpt, PrefixClasses, PrefixDefinition, aliases, mult, multiplier, prefix,
-        prefix_classes,
+        Aliases, EqOpt, PrefixClasses, PrefixDefinition, aliases, dont_print, mult, multiplier,
+        prefix, prefix_classes,
     },
     registries::NameRegistry,
 };
@@ -21,6 +21,7 @@ impl PrefixDefinition {
         let mut sm = None;
         let mut p_classes = None;
         let mut alia = Aliases::new_empty();
+        let mut sp = true;
 
         loop {
             if body.peek(mult) || body.peek(multiplier) && sm.is_none() {
@@ -40,6 +41,12 @@ impl PrefixDefinition {
             }
             if body.peek(prefix_classes) {
                 p_classes = Some(PrefixClasses::parse(&body)?);
+                continue;
+            }
+            if body.peek(dont_print) {
+                let _ = body.parse::<dont_print>()?;
+                let _ = body.parse::<Token![,]>()?;
+                sp = false;
                 continue;
             }
 
@@ -73,6 +80,7 @@ impl PrefixDefinition {
             id,
             multiplier,
             aliases: alia,
+            should_print: sp,
             groups: p_classes.unwrap_or_default(),
         })
     }

@@ -101,6 +101,10 @@ impl ValidatedSystem {
             .runtime_prefix_data
             .iter()
             .map(|runtime| DecimalWrapper(runtime.multiplier));
+        let should_print = self
+            .runtime_prefix_data
+            .iter()
+            .map(|runtime| runtime.should_print);
         let integer_repr = DecimalWrapper::get_integer();
         let prefix_impls = if names.is_empty() {
             quote! {
@@ -111,6 +115,9 @@ impl ValidatedSystem {
                     }
                     pub fn get_multiplier(&self) -> ::slackers_units::Ratio<#integer_repr> {
                         ::slackers_units::Ratio::ONE
+                    }
+                    pub fn should_print(&self) -> bool {
+                        false
                     }
                 }
             }
@@ -142,6 +149,13 @@ impl ValidatedSystem {
                         match self {
                             #(
                                 Self::#names => &#shortest_alias,
+                            )*
+                        }
+                    }
+                    pub fn should_print(&self) -> bool {
+                        match self {
+                            #(
+                                Self::#names => #should_print,
                             )*
                         }
                     }
