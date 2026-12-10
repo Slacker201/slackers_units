@@ -24,5 +24,6 @@ impl ToTokens for ValidatedSystem {
         tokens.extend(self.generate_unit_parse_trie());
         tokens.extend(self.generate_prefix_parse_trie());
         tokens.extend(self.generate_parser());
+        tokens.extend(self.generate_parse_error_printers());
     }
 }

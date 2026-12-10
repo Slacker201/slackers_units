@@ -663,66 +663,71 @@ impl ValidatedSystem {
             }
 
             fn visit_borrowed_str<E>(self, v: &'_ str) -> Result<Self::Value, E>
-            where
-                E: core::error::Error + ::slackers_units::serde::de::Error,
-            {
-                RuntimeParser::parse(v).map_err(|e| ::slackers_units::serde::de::Error::custom(e))
-            }
-        }
-
-        impl<'a> core::fmt::Debug for ParseError<'a> {
-            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-                core::fmt::Display::fmt(self, f)
-            }
-        }
-
-        impl<'a> core::fmt::Display for ParseError<'a> {
-            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                match self {
-                    ParseError::ParseIntFailure(parse_int_error) => {
-                        write!(f, "Failed to parse a bnum integer: {parse_int_error}")
-                    },
-                    ParseError::I32ParseIntError(parse_int_error) => {
-                        write!(f, "Failed to parse a 32 bit integer: {parse_int_error}")
-                    },
-                    ParseError::TrailingBytes(items) => {
-                        match str::from_utf8(items) {
-                            Ok(s) => write!(f, "Found trailing characters: `{s}`"),
-                            Err(_) => write!(f, "Found trailing bytes: {items:?}"),
-                        }
-                    },
-                    ParseError::UnknownUnit(items) => {
-                        match str::from_utf8(items) {
-                            Ok(s) => write!(f, "Unknown unit: `{s}`"),
-                            Err(_) => write!(f, "Unknown Unit: {items:?}"),
-                        }
-                    },
-                    ParseError::UnsupportedPrefix(prefix, unit_type) => {
-                        write!(f, "`{prefix:?}` does not support unit `{unit_type:?}`")
-                    },
-                    ParseError::MismatchedUnitVector { expected, got } => {
-                        let (_, expected) = to_pretty(expected, <f64 as ::slackers_units::conversion::Conversion>::convert(::slackers_units::data::RATIO_REPR_ONE), false);
-                        let (_, got) = to_pretty(got, <f64 as ::slackers_units::conversion::Conversion>::convert(::slackers_units::data::RATIO_REPR_ONE), false);
-                        write!(f, "Expected `{expected}`, got `{got}`")
-                    },
-                    ParseError::ExpectedValue => {
-                        write!(f, "Expected number or identifier")
-                    },
-                    ParseError::ExpectedClosingParen => {
-                        write!(f, "Expected `)`")
-                    },
-                    ParseError::ExpectedExponent => {
-                        write!(f, "Expected exponent")
-                    }
-                    ParseError::ExpectedNumberSomewhere => {
-                        write!(f, "Expected number somewhere")
-                    }
-                    ParseError::ScientificExponentOverflow(overflow_amount) => {
-                        write!(f, "10^{overflow_amount} be wide like yo mama")
-                    }
+                where
+                    E: core::error::Error + ::slackers_units::serde::de::Error,
+                {
+                    RuntimeParser::parse(v).map_err(|e| ::slackers_units::serde::de::Error::custom(e))
                 }
             }
         }
+    }
+
+    pub fn generate_parse_error_printers(&self) -> TokenStream {
+        quote! {
+            impl<'a> core::fmt::Display for ParseError<'a> {
+                fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    match self {
+                        ParseError::ParseIntFailure(parse_int_error) => {
+                            write!(f, "Failed to parse a bnum integer: {parse_int_error}")
+                        },
+                        ParseError::I32ParseIntError(parse_int_error) => {
+                            write!(f, "Failed to parse a 32 bit integer: {parse_int_error}")
+                        },
+                        ParseError::TrailingBytes(items) => {
+                            match str::from_utf8(items) {
+                                Ok(s) => write!(f, "Found trailing characters: `{s}`"),
+                                Err(_) => write!(f, "Found trailing bytes: {items:?}"),
+                            }
+                        },
+                        ParseError::UnknownUnit(items) => {
+                            match str::from_utf8(items) {
+                                Ok(s) => write!(f, "Unknown unit: `{s}`"),
+                                Err(_) => write!(f, "Unknown Unit: {items:?}"),
+                            }
+                        },
+                        ParseError::UnsupportedPrefix(prefix, unit_type) => {
+                            write!(f, "`{prefix:?}` does not support unit `{unit_type:?}`")
+                        },
+                        ParseError::MismatchedUnitVector { expected, got } => {
+                            let (_, expected) = to_pretty(expected, <f64 as ::slackers_units::conversion::Conversion>::convert(::slackers_units::data::RATIO_REPR_ONE), false);
+                            let (_, got) = to_pretty(got, <f64 as ::slackers_units::conversion::Conversion>::convert(::slackers_units::data::RATIO_REPR_ONE), false);
+                            write!(f, "Expected `{expected}`, got `{got}`")
+                        },
+                        ParseError::ExpectedValue => {
+                            write!(f, "Expected number or identifier")
+                        },
+                        ParseError::ExpectedClosingParen => {
+                            write!(f, "Expected `)`")
+                        },
+                        ParseError::ExpectedExponent => {
+                            write!(f, "Expected exponent")
+                        }
+                        ParseError::ExpectedNumberSomewhere => {
+                            write!(f, "Expected number somewhere")
+                        }
+                        ParseError::ScientificExponentOverflow(overflow_amount) => {
+                            write!(f, "10^{overflow_amount} be wide like yo mama")
+                        }
+                    }
+                }
+            }
+
+
+            impl<'a> core::fmt::Debug for ParseError<'a> {
+                fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                    core::fmt::Display::fmt(self, f)
+                }
+            }
         }
     }
 }
