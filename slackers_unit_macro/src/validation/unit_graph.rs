@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use proc_macro2::Span;
 use syn::Error;
@@ -12,11 +12,11 @@ use crate::{
 };
 
 pub(crate) mod graph_context;
-type IdToMetadata = HashMap<Id, (RatioRepr, Box<[i32]>)>;
+type IdToMetadata = BTreeMap<Id, (RatioRepr, Box<[i32]>)>;
 impl System {
     pub(crate) fn reduce_unit_equations(&self, gc: &GraphContext) -> syn::Result<IdToMetadata> {
-        let mut alias_to_id = HashMap::new();
-        let mut id_to_node = HashMap::new();
+        let mut alias_to_id = BTreeMap::new();
+        let mut id_to_node = BTreeMap::new();
         for unit in &self.units {
             for alias in &unit.aliases.aliases {
                 alias_to_id.insert(alias.to_string(), unit.id);
@@ -29,12 +29,12 @@ impl System {
 }
 #[derive(Debug, Clone)]
 struct Graph<'a> {
-    nodes: HashMap<Id, GraphNode<'a>>,
+    nodes: BTreeMap<Id, GraphNode<'a>>,
 }
 
 impl<'a> Graph<'a> {
     fn new(units: &'a [UnitDefinition<Id>], gc: &GraphContext) -> syn::Result<Self> {
-        let mut nodes = HashMap::new();
+        let mut nodes = BTreeMap::new();
         for unit in units {
             let mut node = GraphNode::new(unit);
             if let Some(v) = gc.base_to_vector_mapping.get(&node.id) {
@@ -87,8 +87,9 @@ impl<'a> Graph<'a> {
             }
         }
     }
-    fn reduce(self) -> HashMap<Id, (RatioRepr, Box<[i32]>)> {
-        let mut map = HashMap::new();
+    fn reduce(self) -> BTreeMap<Id, (RatioRepr, Box<[i32]>)> {
+        let mut map = BTreeMap::new();
+        #[allow(clippy::iter_over_hash_type)]
         for (id, node) in self.nodes {
             map.insert(id, node.vmult.expect("All vectors should be resolved"));
         }
@@ -120,7 +121,7 @@ impl<'a> GraphNode<'a> {
         }
     }
 
-    fn get_dependees(&self, nodes: &HashMap<Id, GraphNode>) -> Box<[Id]> {
+    fn get_dependees(&self, nodes: &BTreeMap<Id, GraphNode>) -> Box<[Id]> {
         if self.eq.is_none() {
             return Box::default();
         }
@@ -134,7 +135,7 @@ impl<'a> GraphNode<'a> {
         dependees.into_boxed_slice()
     }
 
-    fn gd(&self, nodes: &HashMap<Id, GraphNode>, dependees: &mut Vec<Id>) {
+    fn gd(&self, nodes: &BTreeMap<Id, GraphNode>, dependees: &mut Vec<Id>) {
         if dependees.contains(&self.id) {
             return;
         }
@@ -151,7 +152,7 @@ impl<'a> GraphNode<'a> {
             }
         }
     }
-    fn try_flatten(&self, nodes: &HashMap<Id, GraphNode>) -> Result<(RatioRepr, Box<[i32]>), Id> {
+    fn try_flatten(&self, nodes: &BTreeMap<Id, GraphNode>) -> Result<(RatioRepr, Box<[i32]>), Id> {
         let Some(eq) = self.eq else {
             return Ok(self.vmult.clone().expect("UNREACHABLE"));
         };

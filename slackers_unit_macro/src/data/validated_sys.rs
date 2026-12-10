@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use slk_bitmap::VariableSizeBitmap;
 use syn::Ident;
@@ -18,8 +18,8 @@ pub struct ValidatedSystem {
     pub runtime_unit_data: Box<[RuntimeUnitData]>,
     pub runtime_prefix_data: Box<[RuntimePrefixData]>,
     pub prefix_class_count: usize,
-    pub unit_id_to_name: HashMap<Id, Ident>,
-    pub prefix_id_to_name: HashMap<Id, Ident>,
+    pub unit_id_to_name: BTreeMap<Id, Ident>,
+    pub prefix_id_to_name: BTreeMap<Id, Ident>,
     // Unit definition
     pub unit_generic_names: Box<[Ident]>,
     pub unit_phantom_data_names: Box<[Ident]>,

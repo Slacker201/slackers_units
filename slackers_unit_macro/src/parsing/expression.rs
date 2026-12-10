@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use num_rational::Ratio;
 use proc_macro2::Span;
@@ -71,7 +71,10 @@ impl EqOpt<Id> {
             }
         }
     }
-    fn try_get_vmult(&self, nodes: &HashMap<Id, GraphNode>) -> Result<(RatioRepr, Box<[i32]>), Id> {
+    fn try_get_vmult(
+        &self,
+        nodes: &BTreeMap<Id, GraphNode>,
+    ) -> Result<(RatioRepr, Box<[i32]>), Id> {
         match self {
             EqOpt::Multiply {
                 first,
@@ -133,7 +136,7 @@ impl EqualityExpression<Id> {
     }
     pub(crate) fn try_get_vmult(
         &self,
-        nodes: &HashMap<Id, GraphNode>,
+        nodes: &BTreeMap<Id, GraphNode>,
     ) -> Result<(RatioRepr, Box<[i32]>), Id> {
         self.inner.try_get_vmult(nodes)
     }

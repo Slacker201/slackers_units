@@ -1,14 +1,12 @@
-#![allow(unused)]
-use std::{array::from_fn, collections::HashMap, hash::Hash, ptr, sync::Arc};
+use std::{array::from_fn, collections::BTreeMap, hash::Hash, ptr};
 
-use num_rational::Ratio;
-use proc_macro2::{Span, TokenStream};
+use proc_macro2::{TokenStream};
 use quote::{ToTokens, format_ident};
-use syn::{Ident, Path};
+use syn::{Ident};
 
 use crate::data::{
     Id, NumberRepr, RatioRepr,
-    parser_data::{Aliases, PrefixClasses, PrefixDefinition, UnitDefinition},
+    parser_data::{PrefixClasses},
     unit_context::{UnitContext, prefix_trie::PrefixTrie},
 };
 
@@ -146,11 +144,11 @@ impl<T: ToBytes> ToBytes for Box<[T]> {
     }
 }
 
-impl<K: ToBytes + Ord + Hash, V: ToBytes> ToBytes for HashMap<K, V> {
+impl<K: ToBytes + Ord + Hash, V: ToBytes> ToBytes for BTreeMap<K, V> {
     fn to_bytes(&self, writer: &mut Writer<'_>) {
         writer.write_usize(self.len());
         let mut keys: Box<[_]> = self.iter().collect();
-        keys.sort_by_key(|(k, v)| *k);
+        keys.sort_by_key(|(k, _)| *k);
         for (key, value) in keys {
             key.to_bytes(writer);
             value.to_bytes(writer);
@@ -273,7 +271,7 @@ impl ToBytes for UnitContext {
     fn from_bytes(reader: &mut Reader<'_>) -> Self {
         let prefix_data: Box<[(String, Id)]> = Box::from_bytes(reader);
         let unit_data: Box<[(String, Id)]> = Box::from_bytes(reader);
-        let prefix_id_to_multiplier = HashMap::<Id, RatioRepr>::from_bytes(reader);
+        let prefix_id_to_multiplier = BTreeMap::<Id, RatioRepr>::from_bytes(reader);
         let unit_id_to_vector = ToBytes::from_bytes(reader);
         let prefix_id_to_grouping = ToBytes::from_bytes(reader);
         let unit_id_to_grouping = ToBytes::from_bytes(reader);

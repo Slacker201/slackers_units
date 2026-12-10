@@ -146,12 +146,12 @@ impl ValidatedSystem {
             }
         }
     }
-
+    #[allow(clippy::too_many_lines)]
     pub fn generate_unit_debug(&self) -> TokenStream {
         let constrained = UnitVector::<true>(&self.unit_generic_names);
         let len = constrained.0.len();
         let ud_names = UnitVector::<false>(&self.unit_generic_names);
-        let get_prefix = if self.runtime_prefix_data.len() == 0 {
+        let get_prefix = if self.runtime_prefix_data.is_empty() {
             quote! {""}
         } else {
             quote! {
@@ -399,7 +399,7 @@ impl ValidatedSystem {
             }
         }
     }
-
+    #[allow(clippy::too_many_lines)]
     pub fn generate_debug_solver(&self) -> TokenStream {
         let len = self.unit_generic_names.len();
         quote! {

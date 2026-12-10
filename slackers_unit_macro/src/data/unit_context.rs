@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet},
     fmt::Display,
 };
 
@@ -21,10 +21,10 @@ pub struct UnitContext {
     pub unit_trie: PrefixTrie<Id>,
     pub prefix_trie: PrefixTrie<Id>,
 
-    pub prefix_id_to_multiplier: HashMap<Id, RatioRepr>,
-    pub prefix_id_to_grouping: HashMap<Id, PrefixClasses>,
-    pub unit_id_to_vector: HashMap<Id, (RatioRepr, Box<[i32]>)>,
-    pub unit_id_to_grouping: HashMap<Id, PrefixClasses>,
+    pub prefix_id_to_multiplier: BTreeMap<Id, RatioRepr>,
+    pub prefix_id_to_grouping: BTreeMap<Id, PrefixClasses>,
+    pub unit_id_to_vector: BTreeMap<Id, (RatioRepr, Box<[i32]>)>,
+    pub unit_id_to_grouping: BTreeMap<Id, PrefixClasses>,
 
     pub prefix_data: Box<[(String, Id)]>,
     pub unit_data: Box<[(String, Id)]>,
@@ -41,10 +41,10 @@ impl UnitContext {
     ) -> Self {
         let mut unit_trie = PrefixTrie::default();
         let mut prefix_trie = PrefixTrie::default();
-        let mut prefix_id_to_multiplier = HashMap::new();
-        let unit_id_to_vector = HashMap::new();
-        let mut prefix_id_to_grouping = HashMap::new();
-        let mut unit_id_to_grouping = HashMap::new();
+        let mut prefix_id_to_multiplier = BTreeMap::new();
+        let unit_id_to_vector = BTreeMap::new();
+        let mut prefix_id_to_grouping = BTreeMap::new();
+        let mut unit_id_to_grouping = BTreeMap::new();
 
         let null_unit = UnitDefinition {
             name: format_ident!("null_value"),
@@ -185,7 +185,7 @@ impl PartialEq for PrefixClasses {
 
 impl PrefixClasses {
     fn contains(&self, other: &PrefixClasses) -> bool {
-        let self_set: HashSet<_> = self.allowed_groups.iter().collect();
+        let self_set: BTreeSet<_> = self.allowed_groups.iter().collect();
         other.allowed_groups.iter().any(|v| self_set.contains(v))
     }
 }

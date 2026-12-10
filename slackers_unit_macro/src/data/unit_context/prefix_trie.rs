@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fmt::Debug, hash::Hash};
+use std::{collections::BTreeMap, fmt::Debug, hash::Hash};
 
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -13,7 +13,7 @@ pub struct PrefixTrie<T> {
 
 #[derive(PartialEq, Clone)]
 pub struct TrieNode<T> {
-    next: Option<HashMap<u8, TrieNode<T>>>,
+    next: Option<BTreeMap<u8, TrieNode<T>>>,
     value: Option<T>,
 }
 
@@ -27,7 +27,7 @@ impl<T> PrefixTrie<T> {
 }
 
 impl PrefixTrie<Id> {
-    pub fn to_tokens(&self, id_to_name: &HashMap<Id, Ident>, type_name: &Ident) -> TokenStream {
+    pub fn to_tokens(&self, id_to_name: &BTreeMap<Id, Ident>, type_name: &Ident) -> TokenStream {
         self.root.to_tokens(id_to_name, type_name)
     }
 }
@@ -44,7 +44,7 @@ impl<T> TrieNode<T> {
             let next_map = map.entry(*next_byte).or_default();
             next_map.add_item(&key[1..], item);
         } else {
-            let mut map = HashMap::new();
+            let mut map = BTreeMap::new();
             let next_map: &mut TrieNode<T> = map.entry(*next_byte).or_default();
             next_map.add_item(&key[1..], item);
             self.next = Some(map);
@@ -111,11 +111,12 @@ impl<T: Hash> Hash for TrieNode<T> {
 }
 
 impl TrieNode<Id> {
-    pub fn to_tokens(&self, id_to_name: &HashMap<Id, Ident>, type_name: &Ident) -> TokenStream {
+    pub fn to_tokens(&self, id_to_name: &BTreeMap<Id, Ident>, type_name: &Ident) -> TokenStream {
         let mut phf_maker = phf_codegen::Map::new();
         phf_maker.phf_path("::slackers_units::phf");
 
         let next = if let Some(next) = &self.next {
+            #[allow(clippy::iter_over_hash_type)]
             for (key, value) in next {
                 phf_maker.entry(*key, value.to_tokens(id_to_name, type_name).to_string());
             }

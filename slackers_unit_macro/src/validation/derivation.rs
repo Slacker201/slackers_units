@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::BTreeMap,
     hash::{DefaultHasher, Hash, Hasher},
 };
 
@@ -21,7 +21,7 @@ type Operand1 = Box<[Ident]>;
 type Operand2 = Box<[Ident]>;
 type Result = Box<[Ident]>;
 
-type IdToMetadata = HashMap<Id, (RatioRepr, Box<[i32]>)>;
+type IdToMetadata = BTreeMap<Id, (RatioRepr, Box<[i32]>)>;
 
 impl System {
     pub fn get_unit_generic_names(&self) -> Box<[Ident]> {
@@ -49,7 +49,7 @@ impl System {
         )
     }
     pub fn get_bitmaps(&self) -> (usize, Box<[VariableSizeBitmap]>, Box<[VariableSizeBitmap]>) {
-        let mut prefix_classes = HashMap::new();
+        let mut prefix_classes = BTreeMap::new();
         let mut idx = 0usize;
         for item in self
             .prefixes
@@ -129,7 +129,7 @@ impl System {
             })
             .collect()
     }
-    pub fn get_id_to_name(&self) -> (HashMap<Id, Ident>, HashMap<Id, Ident>) {
+    pub fn get_id_to_name(&self) -> (BTreeMap<Id, Ident>, BTreeMap<Id, Ident>) {
         (
             self.prefixes
                 .iter()
