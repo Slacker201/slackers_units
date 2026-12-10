@@ -4,6 +4,7 @@ use num_traits::ToPrimitive;
 
 pub trait Conversion {
     fn convert(ratio: Ratio<NumberRepr>) -> Self;
+    fn to_serialized(&self) -> String;
 }
 
 impl Conversion for f64 {
@@ -23,10 +24,16 @@ impl Conversion for f64 {
 
         numer / denom
     }
+    fn to_serialized(&self) -> String {
+        format!("{self}")
+    }
 }
 
 impl Conversion for Ratio<NumberRepr> {
     fn convert(ratio: Ratio<NumberRepr>) -> Self {
         ratio
+    }
+    fn to_serialized(&self) -> String {
+        format!("{self}")
     }
 }
