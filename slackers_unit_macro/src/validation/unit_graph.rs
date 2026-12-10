@@ -7,6 +7,7 @@ use crate::{
     data::{
         Id, RatioRepr,
         parser_data::{EqualityExpression, System, UnitDefinition},
+        unit_context::UnitContext,
     },
     validation::unit_graph::graph_context::GraphContext,
 };
@@ -14,7 +15,11 @@ use crate::{
 pub(crate) mod graph_context;
 type IdToMetadata = BTreeMap<Id, (RatioRepr, Box<[i32]>)>;
 impl System {
-    pub(crate) fn reduce_unit_equations(&self, gc: &GraphContext) -> syn::Result<IdToMetadata> {
+    pub(crate) fn reduce_unit_equations(
+        &self,
+        gc: &GraphContext,
+        uc: &UnitContext,
+    ) -> syn::Result<IdToMetadata> {
         let mut alias_to_id = BTreeMap::new();
         let mut id_to_node = BTreeMap::new();
         for unit in &self.units {
@@ -24,26 +29,35 @@ impl System {
             id_to_node.insert(unit.id, unit);
         }
         let graph = Graph::new(&self.units, gc)?;
-        Ok(graph.reduce())
+        let mut res = graph.reduce();
+
+        let null_id_vector = res.iter().next().unwrap().1.1.iter().map(|_| 0).collect();
+
+        res.insert(uc.null_id, (RatioRepr::ONE, null_id_vector));
+
+        Ok(res)
     }
 }
 #[derive(Debug, Clone)]
 struct Graph<'a> {
     nodes: BTreeMap<Id, GraphNode<'a>>,
+    len: usize,
 }
 
 impl<'a> Graph<'a> {
     fn new(units: &'a [UnitDefinition<Id>], gc: &GraphContext) -> syn::Result<Self> {
         let mut nodes = BTreeMap::new();
+        let mut len = 0;
         for unit in units {
             let mut node = GraphNode::new(unit);
             if let Some(v) = gc.base_to_vector_mapping.get(&node.id) {
+                len = v.len();
                 node.vmult = Some((RatioRepr::ONE, v.clone()));
             }
             nodes.insert(node.id, node);
         }
 
-        let mut s = Graph { nodes };
+        let mut s = Graph { nodes, len };
         s.assert_acylic()?;
         s.flatten_dependancies();
         Ok(s)
@@ -72,7 +86,7 @@ impl<'a> Graph<'a> {
                 .nodes
                 .get(&self_id)
                 .expect("This should always be a valid id")
-                .try_flatten(&self.nodes)
+                .try_flatten(&self.nodes, self.len)
             {
                 Ok(vec) => {
                     self.nodes
@@ -152,11 +166,17 @@ impl<'a> GraphNode<'a> {
             }
         }
     }
-    fn try_flatten(&self, nodes: &BTreeMap<Id, GraphNode>) -> Result<(RatioRepr, Box<[i32]>), Id> {
+    fn try_flatten(
+        &self,
+        nodes: &BTreeMap<Id, GraphNode>,
+        len: usize,
+    ) -> Result<(RatioRepr, Box<[i32]>), Id> {
         let Some(eq) = self.eq else {
-            return Ok(self.vmult.clone().expect("UNREACHABLE"));
+            return Ok(self
+                .vmult
+                .clone()
+                .unwrap_or((RatioRepr::ONE, (0..len).map(|_| 0).collect())));
         };
-
         eq.try_get_vmult(nodes)
     }
 }

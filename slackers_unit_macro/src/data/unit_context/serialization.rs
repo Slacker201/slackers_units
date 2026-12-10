@@ -1,12 +1,12 @@
 use std::{array::from_fn, collections::BTreeMap, hash::Hash, ptr};
 
-use proc_macro2::{TokenStream};
+use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident};
-use syn::{Ident};
+use syn::Ident;
 
 use crate::data::{
     Id, NumberRepr, RatioRepr,
-    parser_data::{PrefixClasses},
+    parser_data::PrefixClasses,
     unit_context::{UnitContext, prefix_trie::PrefixTrie},
 };
 
@@ -259,7 +259,7 @@ impl ToBytes for TokenStream {
 impl ToBytes for UnitContext {
     fn to_bytes(&self, writer: &mut Writer<'_>) {
         self.prefix_data.to_bytes(writer);
-        self.unit_data.to_bytes(writer);
+        self.unit_alias_to_id.to_bytes(writer);
         self.prefix_id_to_multiplier.to_bytes(writer);
         self.unit_id_to_vector.to_bytes(writer);
         self.prefix_id_to_grouping.to_bytes(writer);
@@ -296,7 +296,7 @@ impl ToBytes for UnitContext {
             prefix_id_to_multiplier,
             unit_id_to_vector,
             prefix_data,
-            unit_data,
+            unit_alias_to_id: unit_data,
             prefix_id_to_grouping,
             unit_id_to_grouping,
             path,

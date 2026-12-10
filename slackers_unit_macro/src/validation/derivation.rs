@@ -224,7 +224,7 @@ impl Hash for UnitContext {
         kv_refs.sort_by_key(|(byte, _)| **byte);
         kv_refs.hash(state);
         self.prefix_data.hash(state);
-        self.unit_data.hash(state);
+        self.unit_alias_to_id.hash(state);
     }
 }
 
@@ -241,6 +241,6 @@ impl Aliases {
             }
         }
 
-        shortest.expect("find_shortest")
+        shortest.unwrap_or_default()
     }
 }

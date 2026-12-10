@@ -63,15 +63,16 @@ impl UnitDefinition<String> {
         let aliases = alia.unwrap_or(Aliases::new_empty());
         aliases.register_aliases(id, unit_registry)?;
         let prefixable = prefixable.unwrap_or_default();
-
-        Ok(Self {
+        let s = Self {
             name,
             id,
             aliases,
             prefix_groups: prefixable,
             equality: equiv,
             span: start_span.join(end_span).unwrap_or(start_span),
-        })
+        };
+
+        Ok(s)
     }
 
     pub fn resolve_suffixes(self, registry: &UnitContext) -> syn::Result<UnitDefinition<Id>> {

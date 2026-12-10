@@ -4,12 +4,11 @@ use std::{
 };
 
 use proc_macro2::Span;
-use quote::format_ident;
 use syn::Error;
 
 use crate::data::{
     Id, RatioRepr,
-    parser_data::{Aliases, PrefixClasses, PrefixDefinition, UnitDefinition},
+    parser_data::{PrefixClasses, PrefixDefinition, UnitDefinition},
     unit_context::prefix_trie::PrefixTrie,
 };
 
@@ -27,7 +26,7 @@ pub struct UnitContext {
     pub unit_id_to_grouping: BTreeMap<Id, PrefixClasses>,
 
     pub prefix_data: Box<[(String, Id)]>,
-    pub unit_data: Box<[(String, Id)]>,
+    pub unit_alias_to_id: Box<[(String, Id)]>,
     pub null_id: Id,
     pub path: String,
 }
@@ -46,17 +45,6 @@ impl UnitContext {
         let mut prefix_id_to_grouping = BTreeMap::new();
         let mut unit_id_to_grouping = BTreeMap::new();
 
-        let null_unit = UnitDefinition {
-            name: format_ident!("null_value"),
-            id: null_id,
-            aliases: Aliases::new_empty(),
-            prefix_groups: PrefixClasses {
-                allowed_groups: Box::default(),
-            },
-            equality: None,
-            span: Span::call_site(),
-        };
-
         for unit in units {
             for alias in &unit.aliases.aliases {
                 unit_trie.add_item(alias.to_string().as_bytes(), unit.id);
@@ -64,9 +52,8 @@ impl UnitContext {
             unit_id_to_grouping.insert(unit.id, unit.prefix_groups.clone());
         }
 
-        let unit_data = units
+        let unit_alias_to_id = units
             .iter()
-            .chain(&[null_unit])
             .flat_map(|unit_def| {
                 unit_def
                     .aliases
@@ -103,7 +90,7 @@ impl UnitContext {
             unit_id_to_vector,
             unit_id_to_grouping,
             prefix_data,
-            unit_data,
+            unit_alias_to_id,
             null_id,
             path,
         }

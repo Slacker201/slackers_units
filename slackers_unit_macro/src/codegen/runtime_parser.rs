@@ -19,10 +19,11 @@ impl ValidatedSystem {
             .runtime_unit_data
             .iter()
             .map(|runtime| &runtime.shortest_alias);
-        let vectors = self
+        let vectors: Box<[_]> = self
             .runtime_unit_data
             .iter()
-            .map(|runtime| Vector(&runtime.vector));
+            .map(|runtime| Vector(&runtime.vector))
+            .collect();
         let maps = self
             .runtime_unit_data
             .iter()

@@ -189,10 +189,10 @@ impl EqOpt<String> {
                 unit,
                 span,
             } => {
-                let (new_multiplier, unit) = unit_context.parse_suffix(&unit, span)?;
+                let (new_multiplier, unit_id) = unit_context.parse_suffix(&unit, span)?;
                 EqOpt::Atom {
                     multiplier: new_multiplier * multiplier,
-                    unit,
+                    unit: unit_id,
                     span,
                 }
             }

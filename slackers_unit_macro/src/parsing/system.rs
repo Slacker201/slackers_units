@@ -1,19 +1,26 @@
+use proc_macro2::Span;
+use quote::format_ident;
 use syn::{Error, parse::Parse};
 
 use crate::data::{
-    parser_data::{BaseDefinition, PrefixDefinition, System, UnitDefinition, base, prefix, unit},
+    parser_data::{
+        Aliases, BaseDefinition, PrefixClasses, PrefixDefinition, System, UnitDefinition, base,
+        prefix, unit,
+    },
     registries::NameRegistry,
     unit_context::UnitContext,
 };
 
 impl Parse for System {
     fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
-        let mut units = vec![];
         let mut prefixes = vec![];
         let mut bases = vec![];
         let mut unit_registry = NameRegistry::new();
         let mut prefix_registry = NameRegistry::new();
         let path = module_path_extractor::get_pseudo_module_path();
+        let null_id = unit_registry.get_id("");
+        let mut units = vec![];
+
         loop {
             if input.peek(unit) {
                 units.push(UnitDefinition::<String>::parse(input, &mut unit_registry)?);
@@ -33,7 +40,15 @@ impl Parse for System {
             }
             return Err(Error::new(input.span(), "Expected eof"));
         }
-        let null_id = unit_registry.get_id("");
+        units.push(UnitDefinition {
+            name: format_ident!("null_value"),
+            id: null_id,
+            aliases: Aliases::new_empty(),
+            prefix_groups: PrefixClasses::default(),
+            equality: None,
+            span: Span::call_site(),
+        });
+
         let unit_context = UnitContext::new(&units, &prefixes, null_id, path);
 
         let units: Box<[UnitDefinition<crate::data::Id>]> = units
