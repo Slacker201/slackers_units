@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2](https://github.com/Slacker201/slackers_units/compare/slackers_unit_macro-v0.3.1...slackers_unit_macro-v0.3.2) - 2026-12-10
+
+### Added
+
+- make serialization pick appropriate prefix
+
+### Fixed
+
+- *(pretty printer)* fix power not applying during prefix selection
+- goofy multiplication n such
+- fix shitty operator precedence
+- fix negative exponent bugs
+- fix unit multiplier not applying
+
 ## [0.3.1](https://github.com/Slacker201/slackers_units/compare/slackers_unit_macro-v0.3.0...slackers_unit_macro-v0.3.1) - 2026-12-01
 
 ### Fixed
