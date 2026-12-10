@@ -192,7 +192,7 @@ impl ValidatedSystem {
         let len = self.runtime_unit_data[0].vector.len();
         quote! {
             pub struct RuntimeParser;
-            #[derive(Debug, PartialEq, Clone)]
+            #[derive(PartialEq, Clone)]
             pub enum ParseError<'a> {
                 ParseIntFailure(::slackers_units::ParseIntError),
                 I32ParseIntError(core::num::ParseIntError),

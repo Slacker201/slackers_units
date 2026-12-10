@@ -248,10 +248,25 @@ impl ValidatedSystem {
                 >
             {
                 fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    let (value, true_str) = to_pretty(&<Self as UnitTrait>::get_vector(), self.value.clone(), true);
+                    write!(
+                        f,
+                        "{}{}",
+                        ::slackers_units::conversion::Conversion::to_serialized(&value),
+                        true_str
+                    )
+                }
+            }
+
+            fn to_pretty<B>(self_vector: &[i32; #len], self_value: B, accept_prefix: bool) -> (B, String)
+                where B: ::slackers_units::conversion::Conversion
+                    + Clone
+                    + core::ops::Mul<Output = B>
+                    + core::cmp::PartialOrd
+                {
                     let units = UnitType::get_all();
-                    let self_vector = <Self as UnitTrait>::get_vector();
                     let mut solver = Solver {
-                        target: &self_vector,
+                    target: self_vector,
                         units,
                         current_vec: [0; #len],
                         best_score: u32::MAX,
@@ -326,7 +341,7 @@ impl ValidatedSystem {
                             }
                         }
                     }
-                    let mut value = self.value.clone();
+                let mut value = self_value.clone();
                     value = value * <B as ::slackers_units::conversion::Conversion>::convert(multiplier);
 
                     const NINENINENIE: ::slackers_units::data::RatioRepr =
@@ -364,7 +379,11 @@ impl ValidatedSystem {
                             },
                         );
 
-                    let prefix = #get_prefix;
+                let prefix = if accept_prefix {
+                    #get_prefix
+                } else {
+                    ""
+                };
                     let true_str = match (mul.is_empty(), div.is_empty()) {
                         (true, true) => "".to_string(),
                         (true, false) => {
@@ -395,13 +414,8 @@ impl ValidatedSystem {
                             format!("{0}/{1}", mul, div)
                         }
                     };
-                    write!(
-                        f,
-                        "{}{}",
-                        ::slackers_units::conversion::Conversion::to_serialized(&value),
-                        true_str
-                    )
-                }
+
+                (value, true_str)
             }
         }
     }
@@ -627,6 +641,12 @@ impl ValidatedSystem {
             }
         }
 
+        impl<'a> core::fmt::Debug for ParseError<'a> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                core::fmt::Display::fmt(self, f)
+            }
+        }
+
         impl<'a> core::fmt::Display for ParseError<'a> {
             fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 match self {
@@ -652,7 +672,9 @@ impl ValidatedSystem {
                         write!(f, "`{prefix:?}` does not support unit `{unit_type:?}`")
                     },
                     ParseError::MismatchedUnitVector { expected, got } => {
-                        write!(f, "Expected a unit vector of {expected:?}, found a unit vector of {got:?}")
+                        let (_, expected) = to_pretty(expected, <f64 as ::slackers_units::conversion::Conversion>::convert(::slackers_units::data::RATIO_REPR_ONE), false);
+                        let (_, got) = to_pretty(got, <f64 as ::slackers_units::conversion::Conversion>::convert(::slackers_units::data::RATIO_REPR_ONE), false);
+                        write!(f, "Expected `{expected}`, got `{got}`")
                     },
                     ParseError::ExpectedValue => {
                         write!(f, "Expected number or identifier")
