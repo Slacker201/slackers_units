@@ -63,6 +63,21 @@ macro_rules! gen_norm_op {
     };
 }
 
+macro_rules! gen_assign_op {
+    ($constrained: ident, $ud_names: ident, $op: ident, $func_name: ident, $sym: tt) => {
+        quote! {
+            impl<
+                #$constrained
+                B: core::ops::$op
+            > core::ops::$op for Unit<#$ud_names B> {
+                fn $func_name(&mut self, other: Self) {
+                    self.value $sym other.value;
+                }
+            }
+        }
+    };
+}
+
 impl ValidatedSystem {
     pub fn generate_unit_definition(&self) -> TokenStream {
         let constrained = UnitVector::<true>(&self.unit_generic_names);
@@ -122,6 +137,20 @@ impl ValidatedSystem {
             Sub,
             sub,
             -
+        ));
+        ts.extend(gen_assign_op!(
+            constrained,
+            ud_names,
+            AddAssign,
+            add_assign,
+            +=
+        ));
+        ts.extend(gen_assign_op!(
+            constrained,
+            ud_names,
+            SubAssign,
+            sub_assign,
+            -=
         ));
         ts
     }
@@ -264,156 +293,156 @@ impl ValidatedSystem {
                     + core::ops::Mul<Output = B>
                     + core::cmp::PartialOrd
                 {
-                    let units = UnitType::get_all();
-                    let mut solver = Solver {
+                let units = UnitType::get_all();
+                let mut solver = Solver {
                     target: self_vector,
-                        units,
-                        current_vec: [0; #len],
-                        best_score: u32::MAX,
-                        current_units: [core::mem::MaybeUninit::uninit(); 128],
-                        current_unit_len: 0,
-                    };
-                    solver.find_and_apply_best_fit();
-                    let units =
-                        unsafe { solver.current_units[0..solver.current_unit_len].assume_init_ref() }.to_vec();
-                    let mut new_units = Vec::new();
-                    for (op, unit) in units {
-                        match op {
-                            Op::Mul => {
-                                if let Some((_, pow, _)) =
-                                    new_units.iter_mut().find(|(_, _, sunit)| *sunit == unit)
-                                {
-                                    *pow += 1;
-                                } else {
-                                    new_units.push((op, 1, unit));
-                                }
+                    units,
+                    current_vec: [0; #len],
+                    best_score: u32::MAX,
+                    current_units: [core::mem::MaybeUninit::uninit(); 128],
+                    current_unit_len: 0,
+                };
+                solver.find_and_apply_best_fit();
+                let units =
+                    unsafe { solver.current_units[0..solver.current_unit_len].assume_init_ref() }.to_vec();
+                let mut new_units = Vec::new();
+                for (op, unit) in units {
+                    match op {
+                        Op::Mul => {
+                            if let Some((_, pow, _)) =
+                                new_units.iter_mut().find(|(_, _, sunit)| *sunit == unit)
+                            {
+                                *pow += 1;
+                            } else {
+                                new_units.push((op, 1, unit));
                             }
-                            Op::Div => {
-                                if let Some((_, pow, _)) =
-                                    new_units.iter_mut().find(|(_, _, sunit)| *sunit == unit)
-                                {
-                                    *pow -= 1;
-                                } else {
-                                    new_units.push((op, -1, unit));
-                                }
+                        }
+                        Op::Div => {
+                            if let Some((_, pow, _)) =
+                                new_units.iter_mut().find(|(_, _, sunit)| *sunit == unit)
+                            {
+                                *pow -= 1;
+                            } else {
+                                new_units.push((op, -1, unit));
                             }
                         }
                     }
-                    let mut multiplier = ::slackers_units::data::RATIO_REPR_ONE;
-                    let mut mul = String::new();
-                    let mut div = String::new();
-                    let mut div_count = 0;
-                    let mut mul_count = 0;
-                    let mut first_unit = None;
-                    for (op, pow, unit) in &new_units {
-                        match op {
-                            Op::Mul => {
-                                mul_count += 1;
-                                if !mul.is_empty() {
-                                    mul.push('*');
-                                }
-                                if first_unit.is_none() {
-                                    first_unit = Some((*unit, Op::Mul, *pow));
-                                }
-                                mul.push_str(unit.get_shortest_alias());
-                                let true_mult = pow_number(unit.get_multiplier(), *pow);
-                                multiplier /= true_mult;
-                                if *pow != 1 {
-                                    mul.push_str(&format!("^{}", pow));
-                                }
+                }
+                let mut multiplier = ::slackers_units::data::RATIO_REPR_ONE;
+                let mut mul = String::new();
+                let mut div = String::new();
+                let mut div_count = 0;
+                let mut mul_count = 0;
+                let mut first_unit = None;
+                for (op, pow, unit) in &new_units {
+                    match op {
+                        Op::Mul => {
+                            mul_count += 1;
+                            if !mul.is_empty() {
+                                mul.push('*');
                             }
-                            Op::Div => {
-                                div_count += 1;
-                                if !div.is_empty() {
-                                    div.push('*');
-                                }
-                                if first_unit.is_none() {
-                                    first_unit = Some((*unit, Op::Div, *pow));
-                                }
-                                div.push_str(unit.get_shortest_alias());
-                                let true_mult =
-                                    pow_number(unit.get_multiplier(), *pow);
+                            if first_unit.is_none() {
+                                first_unit = Some((*unit, Op::Mul, *pow));
+                            }
+                            mul.push_str(unit.get_shortest_alias());
+                            let true_mult = pow_number(unit.get_multiplier(), *pow);
+                            multiplier /= true_mult;
+                            if *pow != 1 {
+                                mul.push_str(&format!("^{}", pow));
+                            }
+                        }
+                        Op::Div => {
+                            div_count += 1;
+                            if !div.is_empty() {
+                                div.push('*');
+                            }
+                            if first_unit.is_none() {
+                                first_unit = Some((*unit, Op::Div, *pow));
+                            }
+                            div.push_str(unit.get_shortest_alias());
+                            let true_mult =
+                                pow_number(unit.get_multiplier(), *pow);
 
-                                multiplier *= true_mult;
-                                if i32::abs(*pow) != 1 {
-                                    div.push_str(&format!("^{}", i32::abs(*pow)));
-                                }
+                            multiplier *= true_mult;
+                            if i32::abs(*pow) != 1 {
+                                div.push_str(&format!("^{}", i32::abs(*pow)));
                             }
                         }
                     }
+                }
                 let mut value = self_value.clone();
-                    value = value * <B as ::slackers_units::conversion::Conversion>::convert(multiplier);
+                value = value * <B as ::slackers_units::conversion::Conversion>::convert(multiplier);
 
-                    const NINENINENIE: ::slackers_units::data::RatioRepr =
-                        ::slackers_units::data::RatioRepr::new_raw(
-                            const {
-                                if let Ok(v) = ::slackers_units::data::NumberRepr::from_str_radix("999", 10) {
-                                    v
-                                } else {
-                                    panic!("Overflow")
-                                }
-                            },
-                            const {
-                                if let Ok(v) = ::slackers_units::data::NumberRepr::from_str_radix("1", 10) {
-                                    v
-                                } else {
-                                    panic!("Overflow")
-                                }
-                            },
-                        );
-                    const ZEROPOINTONE: ::slackers_units::data::RatioRepr =
-                        ::slackers_units::data::RatioRepr::new_raw(
-                            const {
-                                if let Ok(v) = ::slackers_units::data::NumberRepr::from_str_radix("1", 10) {
-                                    v
-                                } else {
-                                    panic!("Overflow")
-                                }
-                            },
-                            const {
-                                if let Ok(v) = ::slackers_units::data::NumberRepr::from_str_radix("1", 10) {
-                                    v
-                                } else {
-                                    panic!("Overflow")
-                                }
-                            },
-                        );
+                const NINENINENIE: ::slackers_units::data::RatioRepr =
+                    ::slackers_units::data::RatioRepr::new_raw(
+                        const {
+                            if let Ok(v) = ::slackers_units::data::NumberRepr::from_str_radix("999", 10) {
+                                v
+                            } else {
+                                panic!("Overflow")
+                            }
+                        },
+                        const {
+                            if let Ok(v) = ::slackers_units::data::NumberRepr::from_str_radix("1", 10) {
+                                v
+                            } else {
+                                panic!("Overflow")
+                            }
+                        },
+                    );
+                const ZEROPOINTONE: ::slackers_units::data::RatioRepr =
+                    ::slackers_units::data::RatioRepr::new_raw(
+                        const {
+                            if let Ok(v) = ::slackers_units::data::NumberRepr::from_str_radix("1", 10) {
+                                v
+                            } else {
+                                panic!("Overflow")
+                            }
+                        },
+                        const {
+                            if let Ok(v) = ::slackers_units::data::NumberRepr::from_str_radix("1", 10) {
+                                v
+                            } else {
+                                panic!("Overflow")
+                            }
+                        },
+                    );
 
                 let prefix = if accept_prefix {
                     #get_prefix
                 } else {
                     ""
                 };
-                    let true_str = match (mul.is_empty(), div.is_empty()) {
-                        (true, true) => "".to_string(),
-                        (true, false) => {
-                            if first_unit.map(|(_, op, _)| op == Op::Div).unwrap_or(false) {
-                                format!("/{}{}", prefix, div)
-                            } else {
-                                format!("/{}", div)
-                            }
+                let true_str = match (mul.is_empty(), div.is_empty()) {
+                    (true, true) => "".to_string(),
+                    (true, false) => {
+                        if first_unit.map(|(_, op, _)| op == Op::Div).unwrap_or(false) {
+                            format!("/{}{}", prefix, div)
+                        } else {
+                            format!("/{}", div)
                         }
-                        (false, true) => {
-                            if first_unit.map(|(_, op, _)| op == Op::Mul).unwrap_or(false) {
-                                format!("{}{}", prefix, mul)
-                            } else {
-                                format!("/{}", mul)
-                            }
+                    }
+                    (false, true) => {
+                        if first_unit.map(|(_, op, _)| op == Op::Mul).unwrap_or(false) {
+                            format!("{}{}", prefix, mul)
+                        } else {
+                            format!("/{}", mul)
                         }
-                        (false, false) => {
-                            let mul = if mul_count == 1 {
-                                format!("{}", mul)
-                            } else {
-                                format!("({})", mul)
-                            };
-                            let div = if div_count == 1 {
-                                format!("{}", div)
-                            } else {
-                                format!("({})", div)
-                            };
-                            format!("{0}/{1}", mul, div)
-                        }
-                    };
+                    }
+                    (false, false) => {
+                        let mul = if mul_count == 1 {
+                            format!("{}", mul)
+                        } else {
+                            format!("({})", mul)
+                        };
+                        let div = if div_count == 1 {
+                            format!("{}", div)
+                        } else {
+                            format!("({})", div)
+                        };
+                        format!("{0}/{1}", mul, div)
+                    }
+                };
 
                 (value, true_str)
             }
