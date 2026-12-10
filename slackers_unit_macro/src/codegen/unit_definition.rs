@@ -155,26 +155,31 @@ impl ValidatedSystem {
             quote! {""}
         } else {
             quote! {
-                if value < ::slackers_units::conversion::Conversion::convert(NINENINENIE) && value > ::slackers_units::conversion::Conversion::convert(::slackers_units::data::RATIO_REPR_ONE) {
+                if value < ::slackers_units::conversion::Conversion::convert(NINENINENIE)
+                        && value
+                            > ::slackers_units::conversion::Conversion::convert(
+                                ::slackers_units::data::RATIO_REPR_ONE,
+                            ) {
                         ""
                     } else {
                         match &first_unit {
                             None => "",
-                            Some((unit, Op::Mul)) => {
+                            Some((unit, Op::Mul, pow)) => {
                                 let mut prefixes = Prefix::get_all().clone();
                                 prefixes.sort_by_key(|prefix| prefix.get_multiplier());
                                 let mut shortest_prefix = None;
                                 for prefix in prefixes {
                                     if unit.get_map().contains(prefix.get_map()) {
                                         let v = value.clone()
-                                            * <B as ::slackers_units::conversion::Conversion>::convert(
-                                                prefix.get_multiplier().recip(),
-                                            );
+                                            * <B as ::slackers_units::conversion::Conversion>::convert(pow_number(prefix.get_multiplier().recip(), *pow));
                                         let check =
                                             v < ::slackers_units::conversion::Conversion::convert(NINENINENIE);
 
                                         if check {
-                                            let check_2 = v > ::slackers_units::conversion::Conversion::convert(ZEROPOINTONE);
+                                            let check_2 = v
+                                                > ::slackers_units::conversion::Conversion::convert(
+                                                    ZEROPOINTONE,
+                                                );
                                             if shortest_prefix.is_none() || check_2 {
                                                 shortest_prefix = Some(prefix);
                                             }
@@ -182,35 +187,38 @@ impl ValidatedSystem {
                                     }
                                 }
                                 if let Some(prefix) = shortest_prefix {
-                                    value = value * ::slackers_units::conversion::Conversion::convert(prefix.get_multiplier().recip());
+                                    value = value
+                                            * <B as ::slackers_units::conversion::Conversion>::convert(pow_number(prefix.get_multiplier().recip(), *pow));
                                     prefix.get_shortest_alias()
                                 } else {
                                     ""
                                 }
                             }
-                            Some((unit, Op::Div)) => {
+                            Some((unit, Op::Div, pow)) => {
                                 let mut prefixes = Prefix::get_all().clone();
                                 prefixes.sort_by_key(|prefix| prefix.get_multiplier());
                                 let mut shortest_prefix = None;
                                 for prefix in prefixes {
                                     if unit.get_map().contains(prefix.get_map()) {
                                         let v = value.clone()
-                                            * <B as ::slackers_units::conversion::Conversion>::convert(
-                                                prefix.get_multiplier(),
-                                            );
+                                            * <B as ::slackers_units::conversion::Conversion>::convert(pow_number(prefix.get_multiplier(), *pow));
                                         let check =
                                             v < ::slackers_units::conversion::Conversion::convert(NINENINENIE);
 
                                         if check {
-                                            let check_2 = v > ::slackers_units::conversion::Conversion::convert(ZEROPOINTONE);
-                                                if shortest_prefix.is_none() || check_2 {
-                                                    shortest_prefix = Some(prefix);
-                                                }
+                                            let check_2 = v
+                                                > ::slackers_units::conversion::Conversion::convert(
+                                                    ZEROPOINTONE,
+                                                );
+                                            if shortest_prefix.is_none() || check_2 {
+                                                shortest_prefix = Some(prefix);
                                             }
+                                        }
                                     }
                                 }
                                 if let Some(prefix) = shortest_prefix {
-                                    value = value * ::slackers_units::conversion::Conversion::convert(prefix.get_multiplier());
+                                    value = value
+                                            * <B as ::slackers_units::conversion::Conversion>::convert(pow_number(prefix.get_multiplier(), *pow));
                                     prefix.get_shortest_alias()
                                 } else {
                                     ""
@@ -284,21 +292,10 @@ impl ValidatedSystem {
                                     mul.push('*');
                                 }
                                 if first_unit.is_none() {
-                                    first_unit = Some((*unit, Op::Mul));
+                                    first_unit = Some((*unit, Op::Mul, *pow));
                                 }
                                 mul.push_str(unit.get_shortest_alias());
-                                let true_mult = {
-                                    let mut one = ::slackers_units::data::RATIO_REPR_ONE;
-                                    let o_pow = if i32::is_negative(*pow) {
-                                        unit.get_multiplier().recip()
-                                    } else {
-                                        unit.get_multiplier()
-                                    };
-                                    for _ in 0..pow.abs() {
-                                        one *= o_pow
-                                    }
-                                    one
-                                };
+                                let true_mult = pow_number(unit.get_multiplier(), *pow);
                                 multiplier /= true_mult;
                                 if *pow != 1 {
                                     mul.push_str(&format!("^{}", pow));
@@ -310,21 +307,12 @@ impl ValidatedSystem {
                                     div.push('*');
                                 }
                                 if first_unit.is_none() {
-                                    first_unit = Some((*unit, Op::Div));
+                                    first_unit = Some((*unit, Op::Div, *pow));
                                 }
                                 div.push_str(unit.get_shortest_alias());
-                                let true_mult = {
-                                    let mut one = ::slackers_units::data::RATIO_REPR_ONE;
-                                    let o_pow = if i32::is_negative(*pow) {
-                                        unit.get_multiplier().recip()
-                                    } else {
-                                        unit.get_multiplier()
-                                    };
-                                    for _ in 0..pow.abs() {
-                                        one *= o_pow
-                                    }
-                                    one
-                                };
+                                let true_mult =
+                                    pow_number(unit.get_multiplier(), *pow);
+
                                 multiplier *= true_mult;
                                 if i32::abs(*pow) != 1 {
                                     div.push_str(&format!("^{}", i32::abs(*pow)));
@@ -374,14 +362,14 @@ impl ValidatedSystem {
                     let true_str = match (mul.is_empty(), div.is_empty()) {
                         (true, true) => "".to_string(),
                         (true, false) => {
-                            if first_unit.map(|(_, op)| op == Op::Div).unwrap_or(false) {
+                            if first_unit.map(|(_, op, _)| op == Op::Div).unwrap_or(false) {
                                 format!("/{}{}", prefix, div)
                             } else {
                                 format!("/{}", div)
                             }
                         }
                         (false, true) => {
-                            if first_unit.map(|(_, op)| op == Op::Mul).unwrap_or(false) {
+                            if first_unit.map(|(_, op, _)| op == Op::Mul).unwrap_or(false) {
                                 format!("{}{}", prefix, mul)
                             } else {
                                 format!("/{}", mul)
@@ -401,7 +389,12 @@ impl ValidatedSystem {
                             format!("{0}/{1}", mul, div)
                         }
                     };
-                    write!(f, "{}{}", ::slackers_units::conversion::Conversion::to_serialized(&value), true_str)
+                    write!(
+                        f,
+                        "{}{}",
+                        ::slackers_units::conversion::Conversion::to_serialized(&value),
+                        true_str
+                    )
                 }
             }
         }
@@ -504,6 +497,18 @@ impl ValidatedSystem {
                     }
                     Some(())
                 }
+            }
+            fn pow_number(number: ::slackers_units::data::RatioRepr, pow: i32) -> ::slackers_units::data::RatioRepr {
+                let mut one = ::slackers_units::data::RATIO_REPR_ONE;
+                let true_pow = if pow.is_negative() {
+                    number.recip()
+                } else {
+                    number
+                };
+                for _ in 0..pow.abs() {
+                    one *= true_pow
+                }
+                one
             }
         }
     }
