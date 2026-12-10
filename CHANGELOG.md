@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0](https://github.com/Slacker201/slackers_units/compare/slackers_units-v0.5.1...slackers_units-v0.6.0) - 2026-12-10
+
+### Added
+
+- implement AddAssign and SubAssign
+- implement pretty printer for ParseError mismatched vector
+- implement control over what prefixes print
+- make serialization pick appropriate prefix
+- [**breaking**] make serialization not require Debug
+
+### Fixed
+
+- move ParseError debug printing out of serde impl
+- make unit `` have a dimension of 0
+- make codegen deterministic
+- *(pretty printer)* fix power not applying during prefix selection
+- goofy multiplication n such
+- fix shitty operator precedence
+- fix negative exponent bugs
+- fix unit multiplier not applying
+
+### Other
+
+- pp tests
+
 ## [0.5.1](https://github.com/Slacker201/slackers_units/compare/slackers_units-v0.5.0...slackers_units-v0.5.1) - 2026-12-01
 
 ### Fixed
