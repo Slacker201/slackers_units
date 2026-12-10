@@ -252,8 +252,11 @@ impl EqOpt<String> {
 
         if ts.consume_if(|c| *c == b'^').is_some() {
             let _ = input.parse::<Token![^]>()?;
-            let _ = input.parse::<LitInt>()?;
             let is_negative = ts.consume_if(|c| *c == b'-').is_some();
+            if is_negative {
+                let _ = input.parse::<Token![-]>()?;
+            }
+            let _ = input.parse::<LitInt>()?;
             ts.skip_while(u8::is_ascii_whitespace);
             let ascii_digit = ts.consume_while(u8::is_ascii_digit);
             let s = unsafe { str::from_utf8_unchecked(ascii_digit) };

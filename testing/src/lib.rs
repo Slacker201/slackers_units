@@ -13,6 +13,8 @@ slackers_units::system! {
 #[cfg(test)]
 mod arith;
 #[cfg(test)]
+mod pretty_printer;
+#[cfg(test)]
 mod runtime_parser;
 #[cfg(test)]
 mod try_build;
