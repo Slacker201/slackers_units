@@ -8,7 +8,9 @@ slackers_units::system! {
     unit Second {
         aliases = [s, second],
     }
-}#[cfg(test)]
+}
+
+#[cfg(test)]
 mod arith;
 #[cfg(test)]
 mod runtime_parser;

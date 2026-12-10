@@ -151,15 +151,88 @@ impl ValidatedSystem {
         let constrained = UnitVector::<true>(&self.unit_generic_names);
         let len = constrained.0.len();
         let ud_names = UnitVector::<false>(&self.unit_generic_names);
+        let get_prefix = if self.runtime_prefix_data.len() == 0 {
+            quote! {""}
+        } else {
+            quote! {
+                if value < ::slackers_units::conversion::Conversion::convert(NINENINENIE) && value > ::slackers_units::conversion::Conversion::convert(::slackers_units::data::RATIO_REPR_ONE) {
+                        ""
+                    } else {
+                        match &first_unit {
+                            None => "",
+                            Some((unit, Op::Mul)) => {
+                                let mut prefixes = Prefix::get_all().clone();
+                                prefixes.sort_by_key(|prefix| prefix.get_multiplier());
+                                let mut shortest_prefix = None;
+                                for prefix in prefixes {
+                                    if unit.get_map().contains(prefix.get_map()) {
+                                        let v = value.clone()
+                                            * <B as ::slackers_units::conversion::Conversion>::convert(
+                                                prefix.get_multiplier().recip(),
+                                            );
+                                        let check =
+                                            v < ::slackers_units::conversion::Conversion::convert(NINENINENIE);
 
+                                        if check {
+                                            let check_2 = v > ::slackers_units::conversion::Conversion::convert(ZEROPOINTONE);
+                                            if shortest_prefix.is_none() || check_2 {
+                                                shortest_prefix = Some(prefix);
+                                            }
+                                        }
+                                    }
+                                }
+                                if let Some(prefix) = shortest_prefix {
+                                    value = value * ::slackers_units::conversion::Conversion::convert(prefix.get_multiplier().recip());
+                                    prefix.get_shortest_alias()
+                                } else {
+                                    ""
+                                }
+                            }
+                            Some((unit, Op::Div)) => {
+                                let mut prefixes = Prefix::get_all().clone();
+                                prefixes.sort_by_key(|prefix| prefix.get_multiplier());
+                                let mut shortest_prefix = None;
+                                for prefix in prefixes {
+                                    if unit.get_map().contains(prefix.get_map()) {
+                                        let v = value.clone()
+                                            * <B as ::slackers_units::conversion::Conversion>::convert(
+                                                prefix.get_multiplier(),
+                                            );
+                                        let check =
+                                            v < ::slackers_units::conversion::Conversion::convert(NINENINENIE);
+
+                                        if check {
+                                            let check_2 = v > ::slackers_units::conversion::Conversion::convert(ZEROPOINTONE);
+                                                if shortest_prefix.is_none() || check_2 {
+                                                    shortest_prefix = Some(prefix);
+                                                }
+                                            }
+                                    }
+                                }
+                                if let Some(prefix) = shortest_prefix {
+                                    value = value * ::slackers_units::conversion::Conversion::convert(prefix.get_multiplier());
+                                    prefix.get_shortest_alias()
+                                } else {
+                                    ""
+                                }
+                            }
+                        }
+                    }
+            }
+        };
         quote! {
             impl<
                 #constrained
-                B: ::slackers_units::conversion::Conversion + core::fmt::Debug + Clone + core::ops::MulAssign
-            > core::fmt::Debug for Unit<
-                #ud_names
-                B
-            > {
+                B: ::slackers_units::conversion::Conversion
+                    + Clone
+                    + core::ops::Mul<Output = B>
+                    + core::cmp::PartialOrd,
+            > core::fmt::Debug
+                for Unit<
+                    #ud_names
+                    B,
+                >
+            {
                 fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                     let units = UnitType::get_all();
                     let self_vector = <Self as UnitTrait>::get_vector();
@@ -174,18 +247,22 @@ impl ValidatedSystem {
                     solver.find_and_apply_best_fit();
                     let units =
                         unsafe { solver.current_units[0..solver.current_unit_len].assume_init_ref() }.to_vec();
-                    let mut new_units = vec![];
+                    let mut new_units = Vec::new();
                     for (op, unit) in units {
                         match op {
                             Op::Mul => {
-                                if let Some((_, pow, _)) = new_units.iter_mut().find(|(_, _, sunit)| *sunit == unit) {
+                                if let Some((_, pow, _)) =
+                                    new_units.iter_mut().find(|(_, _, sunit)| *sunit == unit)
+                                {
                                     *pow += 1;
                                 } else {
                                     new_units.push((op, 1, unit));
                                 }
-                            },
+                            }
                             Op::Div => {
-                                if let Some((_, pow, _)) = new_units.iter_mut().find(|(_, _, sunit)| *sunit == unit) {
+                                if let Some((_, pow, _)) =
+                                    new_units.iter_mut().find(|(_, _, sunit)| *sunit == unit)
+                                {
                                     *pow -= 1;
                                 } else {
                                     new_units.push((op, -1, unit));
@@ -198,17 +275,33 @@ impl ValidatedSystem {
                     let mut div = String::new();
                     let mut div_count = 0;
                     let mut mul_count = 0;
-                    for (op, pow, unit) in new_units {
+                    let mut first_unit = None;
+                    for (op, pow, unit) in &new_units {
                         match op {
                             Op::Mul => {
                                 mul_count += 1;
                                 if !mul.is_empty() {
                                     mul.push('*');
                                 }
+                                if first_unit.is_none() {
+                                    first_unit = Some((*unit, Op::Mul));
+                                }
                                 mul.push_str(unit.get_shortest_alias());
-                                multiplier /= unit.get_multiplier();
-                                if pow != 1 {
-                                    mul.push_str(&format!("^{pow}"));
+                                let true_mult = {
+                                    let mut one = ::slackers_units::data::RATIO_REPR_ONE;
+                                    let o_pow = if i32::is_negative(*pow) {
+                                        unit.get_multiplier().recip()
+                                    } else {
+                                        unit.get_multiplier()
+                                    };
+                                    for _ in 0..pow.abs() {
+                                        one *= o_pow
+                                    }
+                                    one
+                                };
+                                multiplier /= true_mult;
+                                if *pow != 1 {
+                                    mul.push_str(&format!("^{}", pow));
                                 }
                             }
                             Op::Div => {
@@ -216,35 +309,99 @@ impl ValidatedSystem {
                                 if !div.is_empty() {
                                     div.push('*');
                                 }
+                                if first_unit.is_none() {
+                                    first_unit = Some((*unit, Op::Div));
+                                }
                                 div.push_str(unit.get_shortest_alias());
-                                multiplier *= unit.get_multiplier();
-                                if pow != 1 {
-                                    div.push_str(&format!("^{pow}"));
+                                let true_mult = {
+                                    let mut one = ::slackers_units::data::RATIO_REPR_ONE;
+                                    let o_pow = if i32::is_negative(*pow) {
+                                        unit.get_multiplier().recip()
+                                    } else {
+                                        unit.get_multiplier()
+                                    };
+                                    for _ in 0..pow.abs() {
+                                        one *= o_pow
+                                    }
+                                    one
+                                };
+                                multiplier *= true_mult;
+                                if i32::abs(*pow) != 1 {
+                                    div.push_str(&format!("^{}", i32::abs(*pow)));
                                 }
                             }
                         }
                     }
+                    let mut value = self.value.clone();
+                    value = value * <B as ::slackers_units::conversion::Conversion>::convert(multiplier);
+
+                    const NINENINENIE: ::slackers_units::data::RatioRepr =
+                        ::slackers_units::data::RatioRepr::new_raw(
+                            const {
+                                if let Ok(v) = ::slackers_units::data::NumberRepr::from_str_radix("999", 10) {
+                                    v
+                                } else {
+                                    panic!("Overflow")
+                                }
+                            },
+                            const {
+                                if let Ok(v) = ::slackers_units::data::NumberRepr::from_str_radix("1", 10) {
+                                    v
+                                } else {
+                                    panic!("Overflow")
+                                }
+                            },
+                        );
+                    const ZEROPOINTONE: ::slackers_units::data::RatioRepr =
+                        ::slackers_units::data::RatioRepr::new_raw(
+                            const {
+                                if let Ok(v) = ::slackers_units::data::NumberRepr::from_str_radix("1", 10) {
+                                    v
+                                } else {
+                                    panic!("Overflow")
+                                }
+                            },
+                            const {
+                                if let Ok(v) = ::slackers_units::data::NumberRepr::from_str_radix("10", 10) {
+                                    v
+                                } else {
+                                    panic!("Overflow")
+                                }
+                            },
+                        );
+
+                    let prefix = #get_prefix;
                     let true_str = match (mul.is_empty(), div.is_empty()) {
                         (true, true) => "".to_string(),
-                        (true, false) => format!("/{div}"),
-                        (false, true) => format!("{mul}"),
+                        (true, false) => {
+                            if first_unit.map(|(_, op)| op == Op::Div).unwrap_or(false) {
+                                format!("/{}{}", prefix, div)
+                            } else {
+                                format!("/{}", div)
+                            }
+                        }
+                        (false, true) => {
+                            if first_unit.map(|(_, op)| op == Op::Mul).unwrap_or(false) {
+                                format!("{}{}", prefix, mul)
+                            } else {
+                                format!("/{}", mul)
+                            }
+                        }
                         (false, false) => {
                             let mul = if mul_count == 1 {
-                                format!("{mul}")
+                                format!("{}", mul)
                             } else {
-                                format!("({mul})")
+                                format!("({})", mul)
                             };
                             let div = if div_count == 1 {
-                                format!("{div}")
+                                format!("{}", div)
                             } else {
-                                format!("({div})")
+                                format!("({})", div)
                             };
-                            format!("{mul}/{div}")
+                            format!("{0}/{1}", mul, div)
                         }
                     };
-                    let mut value = self.value.clone();
-                    value *= <B as ::slackers_units::conversion::Conversion>::convert(multiplier);
-                    write!(f, "{:?}{true_str}", value)
+                    write!(f, "{}{}", ::slackers_units::conversion::Conversion::to_serialized(&value), true_str)
                 }
             }
         }
@@ -253,7 +410,6 @@ impl ValidatedSystem {
     pub fn generate_debug_solver(&self) -> TokenStream {
         let len = self.unit_generic_names.len();
         quote! {
-
             #[derive(Debug)]
             struct Solver<'a> {
                 target: &'a [i32; #len],
@@ -275,8 +431,8 @@ impl ValidatedSystem {
                             let true_score = dim_count + score * 2;
                             let is_lower = true_score < best_score;
                             best_score = if is_lower { true_score } else { best_score };
-                            best_idx = if is_lower { idx } else { best_idx};
-                            best_op = if is_lower { op } else {best_op };
+                            best_idx = if is_lower { idx } else { best_idx };
+                            best_op = if is_lower { op } else { best_op };
                         }
                     }
 
@@ -306,7 +462,10 @@ impl ValidatedSystem {
                             }
                         }
                     }
-                    (other_vec.into_iter().fold(0, |fold, b| fold + b.abs()) as u32, deviation)
+                    (
+                        other_vec.into_iter().fold(0, |fold, b| fold + b.abs()) as u32,
+                        deviation,
+                    )
                 }
                 fn apply_unit(&mut self, op: Op, unit: UnitType) {
                     if self.current_unit_len >= 128 {
@@ -346,7 +505,6 @@ impl ValidatedSystem {
                     Some(())
                 }
             }
-
         }
     }
 
@@ -407,7 +565,7 @@ impl ValidatedSystem {
         quote! {
             impl<
                 #constrained
-                B: ::core::fmt::Debug + ::slackers_units::conversion::Conversion + Clone + ::core::ops::MulAssign,
+                B: ::core::fmt::Debug + ::slackers_units::conversion::Conversion + Clone + ::core::ops::Mul<Output = B> + core::cmp::PartialOrd,
             > ::slackers_units::serde::Serialize for Unit<
                 #ud_names
                 B,
@@ -423,7 +581,7 @@ impl ValidatedSystem {
 
         impl<'de,
                 #constrained
-                B: ::core::fmt::Debug + ::slackers_units::conversion::Conversion,
+                B: ::slackers_units::conversion::Conversion,
             > ::slackers_units::serde::Deserialize<'de> for Unit<
                 #ud_names
                 B,

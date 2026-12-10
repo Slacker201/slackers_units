@@ -286,22 +286,19 @@ impl EqOpt<String> {
 
         if let Ok(num) = Self::parse_number(input, ts, allow_num, start_span) {
             let self_ident = Self::Atom {
-                    multiplier: num,
-                    unit: String::new(),
-                    span: start_span,
-                };
+                multiplier: num,
+                unit: String::new(),
+                span: start_span,
+            };
             let start = ts.mark();
             if Self::parse_ident(&input.fork(), ts, start_span).is_ok() {
                 ts.reset(start);
                 let mult = Self::parse_mul(input, ts, allow_num, start_span)?;
-                Ok(
-                    Self::Multiply { first: Box::new(self_ident), next: Box::from([
-                        (
-                            Op::Mul,
-                            mult,
-                        )
-                    ]), span: start_span }
-                )
+                Ok(Self::Multiply {
+                    first: Box::new(self_ident),
+                    next: Box::from([(Op::Mul, mult)]),
+                    span: start_span,
+                })
             } else {
                 Ok(self_ident)
             }
@@ -415,7 +412,8 @@ impl EqOpt<String> {
             })
             .ok()?;
 
-        let decimal_len = u32::try_from(decimal_str.trim_end_matches('0').len()).expect("hey bud thats a long af decimal");
+        let decimal_len = u32::try_from(decimal_str.trim_end_matches('0').len())
+            .expect("hey bud thats a long af decimal");
 
         let denom = TEN.pow(decimal_len);
 
