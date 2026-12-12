@@ -19,6 +19,7 @@ static CACHE: LazyLock<DashMap<u64, Arc<UnitContext>>> = LazyLock::new(DashMap::
 pub struct ParsedUnit<const ALLOW_NUMBER: bool> {
     multiplier: RatioRepr,
     path: String,
+    default_type: String,
     pub unit_vector: Box<[i32]>,
 }
 
@@ -44,6 +45,7 @@ impl<const ALLOW_NUMBER: bool> Parse for ParsedUnit<ALLOW_NUMBER> {
 
         Ok(Self {
             path: uc.path.clone(),
+            default_type: uc.default_type.clone(),
             multiplier,
             unit_vector,
         })
@@ -126,12 +128,14 @@ impl<const ALLOW_NUMBER: bool> ToTokens for ParsedUnit<ALLOW_NUMBER> {
             path = format!("crate::{path}");
         }
         let path = path.parse::<TokenStream>().unwrap();
+        let default_type = self.default_type.parse::<TokenStream>().unwrap();
+        eprintln!("{default_type}");
 
         tokens.extend(quote! {
             {
                 let value = #dw;
 
-                #path::Unit::<#uvw f64>::new(::slackers_units::traits::Conversion::convert(value))
+                #path::Unit::<#uvw #default_type>::new(::slackers_units::traits::Conversion::convert(value))
             }
         });
     }

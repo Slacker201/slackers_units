@@ -22,6 +22,7 @@ slackers_units::system! {
         mult = 10,
         prefix_classes = [Default],
     }
+    default_backer f64;
 }
 
 fn main() {}

@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use slk_bitmap::VariableSizeBitmap;
 use syn::Ident;
 
-use crate::data::{Id, RatioRepr, registries::NameRegistry, unit_context::UnitContext};
+use crate::data::{
+    Id, RatioRepr, parser_data::DefaultBacker, registries::NameRegistry, unit_context::UnitContext,
+};
 
 type Operand1 = Box<[Ident]>;
 type Operand2 = Box<[Ident]>;
@@ -25,6 +27,7 @@ pub struct ValidatedSystem {
     pub unit_phantom_data_names: Box<[Ident]>,
     pub unit_arith_generic_names: (Operand1, Operand2, Result),
     pub unit_context: UnitContext,
+    pub default_backer: DefaultBacker,
 }
 
 #[derive(Default)]

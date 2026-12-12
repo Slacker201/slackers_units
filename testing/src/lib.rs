@@ -12,6 +12,8 @@ slackers_units::system! {
         aliases = [m],
         mult = 1e-3,
     }
+
+    default_backer f64;
 }
 
 #[cfg(test)]
