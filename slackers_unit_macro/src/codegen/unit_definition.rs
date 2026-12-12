@@ -101,6 +101,7 @@ impl ValidatedSystem {
         let constrained = UnitVector::<true>(&self.unit_generic_names);
         let ud_names = UnitVector::<false>(&self.unit_generic_names);
         let pd_names = &self.unit_phantom_data_names;
+
         let mut ts = TokenStream::new();
         ts.extend(gen_vec_change_op!(
             operand_1,
@@ -184,9 +185,9 @@ impl ValidatedSystem {
             quote! {""}
         } else {
             quote! {
-                if value < ::slackers_units::conversion::Conversion::convert(NINENINENIE)
+                if value < ::slackers_units::traits::Conversion::convert(NINENINENIE)
                         && value
-                            > ::slackers_units::conversion::Conversion::convert(
+                            >= ::slackers_units::traits::Conversion::convert(
                                 ::slackers_units::data::RATIO_REPR_ONE,
                             ) {
                         ""
@@ -203,13 +204,13 @@ impl ValidatedSystem {
                                     }
                                     if unit.get_map().contains(prefix.get_map()) {
                                         let v = value.clone()
-                                            * <B as ::slackers_units::conversion::Conversion>::convert(pow_number(prefix.get_multiplier().recip(), *pow));
+                                            * <B as ::slackers_units::traits::Conversion>::convert(pow_number(prefix.get_multiplier().recip(), *pow));
                                         let check =
-                                            v < ::slackers_units::conversion::Conversion::convert(NINENINENIE);
+                                            v < ::slackers_units::traits::Conversion::convert(NINENINENIE);
 
                                         if check {
                                             let check_2 = v
-                                                > ::slackers_units::conversion::Conversion::convert(
+                                                > ::slackers_units::traits::Conversion::convert(
                                                     ZEROPOINTONE,
                                                 );
                                             if shortest_prefix.is_none() || check_2 {
@@ -220,7 +221,7 @@ impl ValidatedSystem {
                                 }
                                 if let Some(prefix) = shortest_prefix {
                                     value = value
-                                            * <B as ::slackers_units::conversion::Conversion>::convert(pow_number(prefix.get_multiplier().recip(), *pow));
+                                            * <B as ::slackers_units::traits::Conversion>::convert(pow_number(prefix.get_multiplier().recip(), *pow));
                                     prefix.get_shortest_alias()
                                 } else {
                                     ""
@@ -236,13 +237,13 @@ impl ValidatedSystem {
                                     }
                                     if unit.get_map().contains(prefix.get_map()) {
                                         let v = value.clone()
-                                            * <B as ::slackers_units::conversion::Conversion>::convert(pow_number(prefix.get_multiplier(), *pow));
+                                            * <B as ::slackers_units::traits::Conversion>::convert(pow_number(prefix.get_multiplier(), *pow));
                                         let check =
-                                            v < ::slackers_units::conversion::Conversion::convert(NINENINENIE);
+                                            v < ::slackers_units::traits::Conversion::convert(NINENINENIE);
 
                                         if check {
                                             let check_2 = v
-                                                > ::slackers_units::conversion::Conversion::convert(
+                                                > ::slackers_units::traits::Conversion::convert(
                                                     ZEROPOINTONE,
                                                 );
                                             if shortest_prefix.is_none() || check_2 {
@@ -253,7 +254,7 @@ impl ValidatedSystem {
                                 }
                                 if let Some(prefix) = shortest_prefix {
                                     value = value
-                                            * <B as ::slackers_units::conversion::Conversion>::convert(pow_number(prefix.get_multiplier(), *pow));
+                                            * <B as ::slackers_units::traits::Conversion>::convert(pow_number(prefix.get_multiplier(), *pow));
                                     prefix.get_shortest_alias()
                                 } else {
                                     ""
@@ -266,7 +267,7 @@ impl ValidatedSystem {
         quote! {
             impl<
                 #constrained
-                B: ::slackers_units::conversion::Conversion
+                B: ::slackers_units::traits::Conversion
                     + Clone
                     + core::ops::Mul<Output = B>
                     + core::cmp::PartialOrd,
@@ -281,14 +282,14 @@ impl ValidatedSystem {
                     write!(
                         f,
                         "{}{}",
-                        ::slackers_units::conversion::Conversion::to_serialized(&value),
+                        ::slackers_units::traits::Conversion::to_serialized(&value),
                         true_str
                     )
                 }
             }
 
             fn to_pretty<B>(self_vector: &[i32; #len], self_value: B, accept_prefix: bool) -> (B, String)
-                where B: ::slackers_units::conversion::Conversion
+                where B: ::slackers_units::traits::Conversion
                     + Clone
                     + core::ops::Mul<Output = B>
                     + core::cmp::PartialOrd
@@ -371,7 +372,7 @@ impl ValidatedSystem {
                     }
                 }
                 let mut value = self_value.clone();
-                value = value * <B as ::slackers_units::conversion::Conversion>::convert(multiplier);
+                value = value * <B as ::slackers_units::traits::Conversion>::convert(multiplier);
 
                 const NINENINENIE: ::slackers_units::data::RatioRepr =
                     ::slackers_units::data::RatioRepr::new_raw(
@@ -431,9 +432,9 @@ impl ValidatedSystem {
                     }
                     (false, false) => {
                         let mul = if mul_count == 1 {
-                            format!("{}", mul)
+                            format!("{prefix}{}", mul)
                         } else {
-                            format!("({})", mul)
+                            format!("({prefix}{})", mul)
                         };
                         let div = if div_count == 1 {
                             format!("{}", div)
@@ -445,6 +446,24 @@ impl ValidatedSystem {
                 };
 
                 (value, true_str)
+            }
+        }
+    }
+    pub fn generate_extra_helper_functions(&self) -> TokenStream {
+        let constrained = UnitVector::<true>(&self.unit_generic_names);
+        let ud_names = UnitVector::<false>(&self.unit_generic_names);
+
+        quote! {
+            impl<
+            #constrained
+            B: ::slackers_units::traits::Min> Unit<#ud_names B> {
+                pub fn min<'a>(&'a self, other: &'a Self) -> &'a Self {
+                    if ::slackers_units::traits::Min::is_min(&self.value, &other.value) {
+                        self
+                    } else {
+                        other
+                    }
+                }
             }
         }
     }
@@ -576,18 +595,18 @@ impl ValidatedSystem {
             .len();
         quote! {
             pub trait __inner_unit_trait__ {
-                type __Inner_Input__: ::slackers_units::conversion::Conversion;
+                type __Inner_Input__: ::slackers_units::traits::Conversion;
                 fn __inner_get_vector__() -> [i32; #len];
                 fn __inner_new__(value: Self::__Inner_Input__) -> Self;
             }
 
             pub trait UnitTrait: __inner_unit_trait__ {
-                type Input: ::slackers_units::conversion::Conversion;
+                type Input: ::slackers_units::traits::Conversion;
                 fn get_vector() -> [i32; #len];
                 fn trait_new(value: Self::Input) -> Self;
             }
 
-            impl<#constrained B: ::slackers_units::conversion::Conversion> __inner_unit_trait__ for Unit<#ud_names B> {
+            impl<#constrained B: ::slackers_units::traits::Conversion> __inner_unit_trait__ for Unit<#ud_names B> {
                 type __Inner_Input__ = B;
                 fn __inner_get_vector__() -> [i32; #len] {
                     [
@@ -619,7 +638,7 @@ impl ValidatedSystem {
         quote! {
             impl<
                 #constrained
-                B: ::core::fmt::Debug + ::slackers_units::conversion::Conversion + Clone + ::core::ops::Mul<Output = B> + core::cmp::PartialOrd,
+                B: ::core::fmt::Debug + ::slackers_units::traits::Conversion + Clone + ::core::ops::Mul<Output = B> + core::cmp::PartialOrd,
             > ::slackers_units::serde::Serialize for Unit<
                 #ud_names
                 B,
@@ -635,7 +654,7 @@ impl ValidatedSystem {
 
         impl<'de,
                 #constrained
-                B: ::slackers_units::conversion::Conversion,
+                B: ::slackers_units::traits::Conversion,
             > ::slackers_units::serde::Deserialize<'de> for Unit<
                 #ud_names
                 B,
@@ -699,8 +718,8 @@ impl ValidatedSystem {
                             write!(f, "`{prefix:?}` does not support unit `{unit_type:?}`")
                         },
                         ParseError::MismatchedUnitVector { expected, got } => {
-                            let (_, expected) = to_pretty(expected, <f64 as ::slackers_units::conversion::Conversion>::convert(::slackers_units::data::RATIO_REPR_ONE), false);
-                            let (_, got) = to_pretty(got, <f64 as ::slackers_units::conversion::Conversion>::convert(::slackers_units::data::RATIO_REPR_ONE), false);
+                            let (_, expected) = to_pretty(expected, <f64 as ::slackers_units::traits::Conversion>::convert(::slackers_units::data::RATIO_REPR_ONE), false);
+                            let (_, got) = to_pretty(got, <f64 as ::slackers_units::traits::Conversion>::convert(::slackers_units::data::RATIO_REPR_ONE), false);
                             write!(f, "Expected `{expected}`, got `{got}`")
                         },
                         ParseError::ExpectedValue => {
@@ -732,7 +751,7 @@ impl ValidatedSystem {
     }
 }
 
-struct UnitVector<'a, const SHOULD_CONSTRAIN: bool>(&'a [Ident]);
+pub struct UnitVector<'a, const SHOULD_CONSTRAIN: bool>(pub &'a [Ident]);
 
 impl<const SHOULD_CONSTRAIN: bool> ToTokens for UnitVector<'_, SHOULD_CONSTRAIN> {
     fn to_tokens(&self, tokens: &mut TokenStream) {

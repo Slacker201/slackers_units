@@ -15,6 +15,7 @@ impl ToTokens for ValidatedSystem {
         tokens.extend(self.generate_unit_debug());
         tokens.extend(self.generate_unit_trait());
         tokens.extend(self.generate_debug_solver());
+        tokens.extend(self.generate_extra_helper_functions());
         #[cfg(feature = "serde")]
         tokens.extend(self.generate_serde());
         tokens.extend(self.generate_unit_macro_impl());
@@ -24,6 +25,7 @@ impl ToTokens for ValidatedSystem {
         tokens.extend(self.generate_unit_parse_trie());
         tokens.extend(self.generate_prefix_parse_trie());
         tokens.extend(self.generate_parser());
+        tokens.extend(self.generate_from_str());
         tokens.extend(self.generate_parse_error_printers());
     }
 }

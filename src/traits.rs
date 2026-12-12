@@ -1,10 +1,14 @@
-use crate::data::NumberRepr;
+use crate::data::{NumberRepr, RatioRepr};
 use num_rational::Ratio;
 use num_traits::ToPrimitive;
 
 pub trait Conversion {
     fn convert(ratio: Ratio<NumberRepr>) -> Self;
     fn to_serialized(&self) -> String;
+}
+
+pub trait Min {
+    fn is_min(&self, other: &Self) -> bool;
 }
 
 impl Conversion for f64 {
@@ -29,8 +33,20 @@ impl Conversion for f64 {
     }
 }
 
-impl Conversion for Ratio<NumberRepr> {
-    fn convert(ratio: Ratio<NumberRepr>) -> Self {
+impl Min for f64 {
+    fn is_min(&self, other: &Self) -> bool {
+        self <= other
+    }
+}
+
+impl Min for RatioRepr {
+    fn is_min(&self, other: &Self) -> bool {
+        self <= other
+    }
+}
+
+impl Conversion for RatioRepr {
+    fn convert(ratio: Self) -> Self {
         ratio
     }
     fn to_serialized(&self) -> String {

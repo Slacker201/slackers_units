@@ -131,7 +131,7 @@ impl<const ALLOW_NUMBER: bool> ToTokens for ParsedUnit<ALLOW_NUMBER> {
             {
                 let value = #dw;
 
-                #path::Unit::<#uvw f64>::new(::slackers_units::conversion::Conversion::convert(value))
+                #path::Unit::<#uvw f64>::new(::slackers_units::traits::Conversion::convert(value))
             }
         });
     }

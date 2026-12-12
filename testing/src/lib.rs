@@ -8,6 +8,10 @@ slackers_units::system! {
     unit Second {
         aliases = [s, second],
     }
+    prefix Milli {
+        aliases = [m],
+        mult = 1e-3,
+    }
 }
 
 #[cfg(test)]

@@ -2,7 +2,8 @@ use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 
 use crate::{
-    compile_parser_impl::parsed_unit::DecimalWrapper, data::validated_sys::ValidatedSystem,
+    codegen::unit_definition::UnitVector, compile_parser_impl::parsed_unit::DecimalWrapper,
+    data::validated_sys::ValidatedSystem,
 };
 
 impl ValidatedSystem {
@@ -206,6 +207,73 @@ impl ValidatedSystem {
                 ExpectedNumberSomewhere,
                 ScientificExponentOverflow(i32),
             }
+            #[derive(PartialEq, Clone)]
+            pub enum ParseErrorOwned {
+                ParseIntFailure(::slackers_units::ParseIntError),
+                I32ParseIntError(core::num::ParseIntError),
+                TrailingBytes(Box<[u8]>),
+                UnknownUnit(Box<[u8]>),
+                UnsupportedPrefix(Prefix, UnitType),
+                MismatchedUnitVector { expected: [i32; #len], got: [i32; #len] },
+                ExpectedValue,
+                ExpectedExponent,
+                ExpectedClosingParen,
+                ExpectedNumberSomewhere,
+                ScientificExponentOverflow(i32),
+            }
+
+            impl<'a> From<ParseError<'a>> for ParseErrorOwned {
+                fn from(value: ParseError<'a>) -> Self {
+                    match value {
+                        ParseError::ParseIntFailure(parse_int_error) => Self::ParseIntFailure(parse_int_error),
+                        ParseError::I32ParseIntError(parse_int_error) => Self::I32ParseIntError(parse_int_error),
+                        ParseError::TrailingBytes(items) => Self::TrailingBytes(Box::from(items)),
+                        ParseError::UnknownUnit(items) => Self::UnknownUnit(Box::from(items)),
+                        ParseError::UnsupportedPrefix(prefix, unit_type) => Self::UnsupportedPrefix(prefix, unit_type),
+                        ParseError::MismatchedUnitVector { expected, got } => Self::MismatchedUnitVector {
+                            expected,
+                            got,
+                        },
+                        ParseError::ExpectedValue => Self::ExpectedValue,
+                        ParseError::ExpectedExponent => Self::ExpectedExponent,
+                        ParseError::ExpectedClosingParen => Self::ExpectedClosingParen,
+                        ParseError::ExpectedNumberSomewhere => Self::ExpectedNumberSomewhere,
+                        ParseError::ScientificExponentOverflow(exponent) => Self::ScientificExponentOverflow(exponent),
+                    }
+                }
+            }
+            impl<'a> From<&'a ParseErrorOwned> for ParseError<'a> {
+                fn from(value: &'a ParseErrorOwned) -> Self {
+                    match value {
+                        ParseErrorOwned::ParseIntFailure(parse_int_error) => Self::ParseIntFailure(parse_int_error.clone()),
+                        ParseErrorOwned::I32ParseIntError(parse_int_error) => Self::I32ParseIntError(parse_int_error.clone()),
+                        ParseErrorOwned::TrailingBytes(items) => Self::TrailingBytes(items),
+                        ParseErrorOwned::UnknownUnit(items) => Self::UnknownUnit(items),
+                        ParseErrorOwned::UnsupportedPrefix(prefix, unit_type) => Self::UnsupportedPrefix(*prefix, *unit_type),
+                        ParseErrorOwned::MismatchedUnitVector { expected, got } => Self::MismatchedUnitVector {
+                            expected: *expected,
+                            got: *got,
+                        },
+                        ParseErrorOwned::ExpectedValue => Self::ExpectedValue,
+                        ParseErrorOwned::ExpectedExponent => Self::ExpectedExponent,
+                        ParseErrorOwned::ExpectedClosingParen => Self::ExpectedClosingParen,
+                        ParseErrorOwned::ExpectedNumberSomewhere => Self::ExpectedNumberSomewhere,
+                        ParseErrorOwned::ScientificExponentOverflow(exponent) => Self::ScientificExponentOverflow(*exponent),
+                    }
+                }
+            }
+            impl<'a> core::error::Error for ParseError<'a> {}
+            impl core::error::Error for ParseErrorOwned {}
+            impl core::fmt::Debug for ParseErrorOwned {
+                fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                    ParseError::from(self).fmt(f)
+                }
+            }
+            impl core::fmt::Display for ParseErrorOwned {
+                fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                    ParseError::from(self).fmt(f)
+                }
+            }
             #[derive(Debug, Clone, Copy, PartialEq, Eq)]
             enum Op {
                 Mul,
@@ -234,7 +302,7 @@ impl ValidatedSystem {
                     }
 
                     Ok(U::trait_new(
-                        ::slackers_units::conversion::Conversion::convert(multiplier),
+                        ::slackers_units::traits::Conversion::convert(multiplier),
                     ))
                 }
 
@@ -631,7 +699,22 @@ impl ValidatedSystem {
                     })
                 }
             }
+        }
+    }
 
+    pub fn generate_from_str(&self) -> TokenStream {
+        let constrained = UnitVector::<true>(&self.unit_generic_names);
+        let ud_names = UnitVector::<false>(&self.unit_generic_names);
+
+        quote! {
+            impl<#constrained
+                B: ::slackers_units::traits::Conversion
+                > core::str::FromStr for Unit<#ud_names B> {
+                    type Err = ParseErrorOwned;
+                    fn from_str(s: &str) -> Result<Self, Self::Err> {
+                        Ok(RuntimeParser::parse(s)?)
+                    }
+                }
         }
     }
 }
