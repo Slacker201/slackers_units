@@ -1,5 +1,5 @@
 use proc_macro2::Span;
-use syn::Ident;
+use syn::{Ident, Path};
 
 use crate::data::{Id, RatioRepr, registries::NameRegistry, unit_context::UnitContext};
 
@@ -10,6 +10,7 @@ pub(crate) struct System {
     pub bases: Box<[BaseDefinition]>,
     pub unit_registry: NameRegistry,
     pub unit_context: UnitContext,
+    pub default_backer: DefaultBacker,
 }
 #[derive(Clone, Debug)]
 pub(crate) struct UnitDefinition<T> {
@@ -35,7 +36,7 @@ syn::custom_keyword!(prefix);
 syn::custom_keyword!(dont_print);
 syn::custom_keyword!(multiplier);
 syn::custom_keyword!(mult);
-
+syn::custom_keyword!(default_backer);
 syn::custom_keyword!(base);
 
 #[derive(Clone, Debug)]
@@ -85,3 +86,8 @@ pub struct Aliases {
     pub span: Span,
 }
 syn::custom_keyword!(aliases);
+
+#[derive(Clone, Debug)]
+pub struct DefaultBacker {
+    pub backer: Path,
+}

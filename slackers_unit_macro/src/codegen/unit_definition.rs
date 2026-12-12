@@ -83,11 +83,12 @@ impl ValidatedSystem {
         let constrained = UnitVector::<true>(&self.unit_generic_names);
         let ud_pd_names = &self.unit_generic_names;
         let pd_names = &self.unit_phantom_data_names;
+        let default_backer = &self.default_backer.backer;
         quote! {
             #[derive(PartialEq, Eq, PartialOrd, Ord, Clone, Copy, Hash)]
             pub(crate) struct Unit<
                 #constrained
-                B,
+                B = #default_backer,
             > {
                 #(
                     #pd_names: core::marker::PhantomData<#ud_pd_names>,

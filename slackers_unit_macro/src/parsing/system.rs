@@ -1,11 +1,11 @@
 use proc_macro2::Span;
 use quote::format_ident;
-use syn::{Error, parse::Parse};
+use syn::{Error, parse::Parse, parse_quote};
 
 use crate::data::{
     parser_data::{
-        Aliases, BaseDefinition, PrefixClasses, PrefixDefinition, System, UnitDefinition, base,
-        prefix, unit,
+        Aliases, BaseDefinition, DefaultBacker, PrefixClasses, PrefixDefinition, System,
+        UnitDefinition, base, default_backer, prefix, unit,
     },
     registries::NameRegistry,
     unit_context::UnitContext,
@@ -20,6 +20,7 @@ impl Parse for System {
         let path = module_path_extractor::get_pseudo_module_path();
         let null_id = unit_registry.get_id("");
         let mut units = vec![];
+        let mut db = None;
 
         loop {
             if input.peek(unit) {
@@ -33,6 +34,15 @@ impl Parse for System {
             if input.peek(base) {
                 bases.push(BaseDefinition::parse(input)?);
                 continue;
+            }
+            if input.peek(default_backer) {
+                if db.is_some() {
+                    return Err(Error::new(
+                        input.span(),
+                        "Only 1 default backer may be declared",
+                    ));
+                }
+                db = Some(DefaultBacker::parse(input)?);
             }
 
             if input.is_empty() {
@@ -62,6 +72,9 @@ impl Parse for System {
             prefixes: prefixes.into_boxed_slice(),
             bases: bases.into_boxed_slice(),
             unit_registry,
+            default_backer: db.unwrap_or(DefaultBacker {
+                backer: parse_quote!(f64),
+            }),
         })
     }
 }

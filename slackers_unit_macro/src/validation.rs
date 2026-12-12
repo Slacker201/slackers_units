@@ -43,6 +43,7 @@ impl System {
             prefix_class_count,
             runtime_unit_data,
             runtime_prefix_data,
+            default_backer: self.default_backer,
         })
     }
 }
