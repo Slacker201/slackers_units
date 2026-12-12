@@ -4,7 +4,8 @@ use std::{
 };
 
 use proc_macro2::Span;
-use syn::Error;
+use quote::ToTokens;
+use syn::{Error, Path};
 
 use crate::data::{
     Id, RatioRepr,
@@ -29,6 +30,7 @@ pub struct UnitContext {
     pub unit_alias_to_id: Box<[(String, Id)]>,
     pub null_id: Id,
     pub path: String,
+    pub default_type: String,
 }
 
 impl UnitContext {
@@ -37,6 +39,7 @@ impl UnitContext {
         prefixes: &[PrefixDefinition],
         null_id: Id,
         path: String,
+        default_type: &Path,
     ) -> Self {
         let mut unit_trie = PrefixTrie::default();
         let mut prefix_trie = PrefixTrie::default();
@@ -93,6 +96,7 @@ impl UnitContext {
             unit_alias_to_id,
             null_id,
             path,
+            default_type: default_type.to_token_stream().to_string(),
         }
     }
 

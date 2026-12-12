@@ -58,8 +58,12 @@ impl Parse for System {
             equality: None,
             span: Span::call_site(),
         });
+        let default_backer = db.unwrap_or(DefaultBacker {
+            backer: parse_quote!(f64),
+        });
 
-        let unit_context = UnitContext::new(&units, &prefixes, null_id, path);
+        let unit_context =
+            UnitContext::new(&units, &prefixes, null_id, path, &default_backer.backer);
 
         let units: Box<[UnitDefinition<crate::data::Id>]> = units
             .into_iter()
@@ -72,9 +76,7 @@ impl Parse for System {
             prefixes: prefixes.into_boxed_slice(),
             bases: bases.into_boxed_slice(),
             unit_registry,
-            default_backer: db.unwrap_or(DefaultBacker {
-                backer: parse_quote!(f64),
-            }),
+            default_backer,
         })
     }
 }

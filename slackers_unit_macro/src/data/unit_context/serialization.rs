@@ -266,6 +266,7 @@ impl ToBytes for UnitContext {
         self.unit_id_to_grouping.to_bytes(writer);
         writer.write_u64(self.null_id.0);
         self.path.to_bytes(writer);
+        self.default_type.to_bytes(writer);
     }
 
     fn from_bytes(reader: &mut Reader<'_>) -> Self {
@@ -277,6 +278,7 @@ impl ToBytes for UnitContext {
         let unit_id_to_grouping = ToBytes::from_bytes(reader);
         let null_id = reader.read_u64();
         let path = String::from_bytes(reader);
+        let default_type = String::from_bytes(reader);
 
         let mut unit_trie = PrefixTrie::default();
         let mut prefix_trie = PrefixTrie::default();
@@ -300,6 +302,7 @@ impl ToBytes for UnitContext {
             prefix_id_to_grouping,
             unit_id_to_grouping,
             path,
+            default_type,
         }
     }
 }
